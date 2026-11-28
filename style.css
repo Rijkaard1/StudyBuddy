@@ -395,6 +395,7 @@ input, select { font-family: inherit; }
 .friend-item .fi-last { font-size: 12.5px; color: var(--ink-soft); max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .friends-empty { padding: 20px; color: var(--ink-soft); font-size: 13.5px; line-height: 1.5; }
 
+.mobile-only { display: none; }
 .chat-window { display: flex; flex-direction: column; background: var(--bg); min-width: 0; }
 .chat-header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; background: rgba(255, 255, 255, .85); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
 .chat-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--brand-100); }
@@ -488,8 +489,10 @@ input, select { font-family: inherit; }
   .field-grid { grid-template-columns: 1fr; }
   .topbar { padding: 12px 16px; }
   .chat-layout { grid-template-columns: 1fr; }
-  .friends-panel { position: fixed; inset: 0; z-index: 20; }
-  .friends-panel.hidden-mobile { display: none; }
+  /* One pane at a time on phones: the chat list, or the open conversation. */
+  .chat-layout.chat-open .friends-panel { display: none; }
+  .chat-layout:not(.chat-open) .chat-window { display: none; }
+  .mobile-only { display: flex !important; }
   .msg { max-width: 82%; }
 }
 

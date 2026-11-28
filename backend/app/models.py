@@ -1,6 +1,6 @@
 import datetime as dt
 
-from sqlalchemy import Boolean, Column, DateTime, String, Text
+from sqlalchemy import BigInteger, Boolean, Column, DateTime, Index, Integer, String, Text
 
 from .database import Base
 
@@ -31,3 +31,37 @@ class User(Base):
     suspended_until = Column(DateTime, nullable=True)
     last_active_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class Friendship(Base):
+    """One row per friend pair; user_a < user_b so a pair is stored once."""
+    __tablename__ = "friendships"
+
+    user_a = Column(String(32), primary_key=True)
+    user_b = Column(String(32), primary_key=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class Message(Base):
+    __tablename__ = "messages"
+
+    id = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    sender_id = Column(String(32), nullable=False)
+    receiver_id = Column(String(32), nullable=False)
+    type = Column(String(10), nullable=False)          # text | gif | voice
+    content = Column(Text, nullable=False)             # text, or a data URL for gif/voice
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    __table_args__ = (
+        Index("ix_messages_pair", "sender_id", "receiver_id", "id"),
+        Index("ix_messages_receiver", "receiver_id", "id"),
+    )
+
+
+class ChatPenalty(Base):
+    """Moderation strikes and chat suspensions (separate from account status)."""
+    __tablename__ = "chat_penalties"
+
+    user_id = Column(String(32), primary_key=True)
+    violations = Column(Integer, default=0, nullable=False)
+    suspended_until = Column(DateTime, nullable=True)

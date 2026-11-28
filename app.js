@@ -2,9 +2,8 @@
    StudyBuddy — front-end prototype
    -------------------------------------------------------------------------
    NOTE
-   - User accounts, login and profiles are stored by the backend (see
-     /backend). Chat messages and friendships still live in memory and reset
-     on page reload.
+   - User accounts, friends and chat messages are stored by the backend (see
+     /backend); the chat screen refreshes by polling every few seconds.
    - There is no email service yet, so verification uses a fixed demo code.
    - "Sending" a verification code is simulated: instead of emailing it, the
      code is shown on-screen in an info banner/toast so you can test the
@@ -59,13 +58,8 @@
   const state = {
     users: {},          // id -> user object (includes seed + signed-up users)
     currentUserId: null,
-    pendingSignup: null, // { id, name, email, password, code, expiresAt, mode:'signup' }
-    pendingReset: null,  // for forgot-password: { id, email, code, expiresAt }
-    pendingChangePw: null, // for logged-in change password: { code, expiresAt }
-    friendships: {},    // userId -> Set of friend ids
-    messages: {},       // "idA|idB" (sorted) -> [ {from, type, content, ts} ]
-    violations: {},     // userId -> count
-    suspendedUntil: {}, // userId -> timestamp
+    friends: [],        // friends from the backend (with lastMessage)
+    friendIds: new Set(),
     activeChatFriendId: null,
   };
 
@@ -96,11 +90,7 @@
     return "555555";
   }
 
-  function pairKey(a, b) {
-    return [a, b].sort().join("|");
-  }
-
-  function fmtMMSS(ms) {
+    function fmtMMSS(ms) {
     const total = Math.max(0, Math.ceil(ms / 1000));
     const m = String(Math.floor(total / 60)).padStart(2, "0");
     const s = String(total % 60).padStart(2, "0");
@@ -186,8 +176,12 @@
         throw new Error(data.detail || "Your session expired. Please log in again.");
       }
       let msg = data.detail || "Something went wrong.";
+      let extra = null;
+      if (msg && typeof msg === "object" && !Array.isArray(msg)) { extra = msg; msg = msg.message || "Something went wrong."; }
       if (Array.isArray(msg)) msg = msg.map((e) => e.msg.replace(/^Value error, /, "")).join(" ");
-      throw new Error(msg);
+      const err = new Error(msg);
+      err.data = extra;
+      throw err;
     }
     return data;
   }
@@ -212,6 +206,14 @@
     localStorage.removeItem("sb_token");
     state.currentUserId = null;
     state.activeChatFriendId = null;
+    state.friends = [];
+    state.friendIds = new Set();
+    stopPolling();
+    // Clear the previous user's open conversation.
+    $("#chat-layout").classList.remove("chat-open");
+    $("#chat-messages").innerHTML = "";
+    $("#chat-body").classList.add("hidden");
+    $("#chat-empty").classList.remove("hidden");
     showScreen("screen-login");
   }
 
@@ -255,6 +257,7 @@
     populateFilterOptions();
     try {
       (await api("/users")).forEach(remember);
+      await refreshFriends();
     } catch (err) {
       toast(err.message, "warn");
     }
@@ -680,7 +683,7 @@
       grid.innerHTML = `<div class="empty-state">No matches yet — try a different major or free day.</div>`;
       return;
     }
-    const myFriends = state.friendships[state.currentUserId] || new Set();
+    const myFriends = state.friendIds;
     list.forEach((u) => {
       const card = document.createElement("div");
       card.className = "result-card";
@@ -709,95 +712,156 @@
     ));
   }
 
-  function addFriendAndChat(friendId) {
-    const me = state.currentUserId;
-    if (!state.friendships[me]) state.friendships[me] = new Set();
-    if (!state.friendships[friendId]) state.friendships[friendId] = new Set();
-    state.friendships[me].add(friendId);
-    state.friendships[friendId].add(me);
-    openChatScreen(friendId);
+  async function addFriendAndChat(friendId) {
+    try {
+      await api(`/friends/${encodeURIComponent(friendId)}`, { method: "POST" });
+      await openChatScreen(friendId);
+    } catch (err) {
+      toast(err.message, "warn");
+    }
   }
 
   /* =========================================================================
-     CHAT
+     CHAT  (messages and friends are stored by the backend; the screen
+     refreshes by polling every few seconds)
      ========================================================================= */
+
+  const POLL_MS = 3000;
+  const MAX_VOICE_SECONDS = 30;
+  const MAX_VOICE_CHARS = 450000;
+
+  let pollTimer = null;
+  let polling = false;
+  let lastMsgId = 0;
+  let shownIds = new Set();
+  let chatSuspendedUntil = 0;
 
   $("#open-chat-btn").addEventListener("click", () => openChatScreen(state.activeChatFriendId));
   $("#chat-back-btn").addEventListener("click", () => {
+    stopPolling();
     showScreen("screen-main");
-    renderResults(getAllOtherUsers());
+    refreshFriends().then(() => renderResults(getAllOtherUsers())).catch(() => {});
   });
 
-  function openChatScreen(friendId) {
+  // Phones show one pane at a time: this goes back from a conversation to the list.
+  $("#chat-list-btn").addEventListener("click", () => {
+    state.activeChatFriendId = null;
+    $("#chat-layout").classList.remove("chat-open");
+    renderFriendsList();
+  });
+
+  function applyFriends(list) {
+    state.friends = list.map(remember);
+    state.friendIds = new Set(list.map((f) => f.id));
+  }
+
+  async function refreshFriends() {
+    applyFriends(await api("/friends"));
+  }
+
+  async function openChatScreen(friendId) {
+    try {
+      await refreshFriends();
+    } catch (err) {
+      toast(err.message, "warn");
+    }
     renderFriendsList();
     showScreen("screen-chat");
-    if (friendId) selectChatFriend(friendId);
+    if (friendId && state.friendIds.has(friendId)) await selectChatFriend(friendId);
+    startPolling();
+  }
+
+  function startPolling() {
+    stopPolling();
+    pollTimer = setInterval(pollOnce, POLL_MS);
+  }
+
+  function stopPolling() {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+
+  async function pollOnce() {
+    if (polling || document.hidden || !token) return;
+    polling = true;
+    const friendId = state.activeChatFriendId;
+    try {
+      const q = new URLSearchParams({ after: String(lastMsgId) });
+      if (friendId) q.set("friend", friendId);
+      const data = await api(`/chat/poll?${q}`);
+      if (!pollTimer) return;                       // left the chat while waiting
+      applyFriends(data.friends);
+      renderFriendsList();
+      if (friendId === state.activeChatFriendId) data.messages.forEach(appendMessage);
+      setChatSuspension(data.suspendedUntil);
+    } catch {
+      /* transient network error: try again on the next tick */
+    } finally {
+      polling = false;
+    }
+  }
+
+  function summarizeLast(f) {
+    const m = f.lastMessage;
+    if (!m) return "Say hi 👋";
+    const prefix = m.from === state.currentUserId ? "You: " : "";
+    if (m.type === "text") return prefix + escapeHtml(m.text);
+    return prefix + (m.type === "gif" ? "Sticker" : "Voice message");
   }
 
   function renderFriendsList() {
     const wrap = $("#friends-list");
     wrap.innerHTML = "";
-    const friendIds = Array.from(state.friendships[state.currentUserId] || []);
-    if (!friendIds.length) {
+    if (!state.friends.length) {
       wrap.innerHTML = `<div class="friends-empty">No chats yet. Add a study partner from search to start one.</div>`;
       return;
     }
-    friendIds.forEach((fid) => {
-      const friend = state.users[fid];
-      const key = pairKey(state.currentUserId, fid);
-      const msgs = state.messages[key] || [];
-      const last = msgs[msgs.length - 1];
+    state.friends.forEach((friend) => {
       const item = document.createElement("div");
-      item.className = "friend-item" + (fid === state.activeChatFriendId ? " active" : "");
+      item.className = "friend-item" + (friend.id === state.activeChatFriendId ? " active" : "");
       item.innerHTML = `
-        <img src="${friend.avatar || AVATAR_FALLBACK}" alt="">
+        <img src="${escapeHtml(friend.avatar || AVATAR_FALLBACK)}" alt="">
         <div>
           <div class="fi-name">${escapeHtml(friend.name)}</div>
-          <div class="fi-last">${last ? summarizeMsg(last) : "Say hi 👋"}</div>
+          <div class="fi-last">${summarizeLast(friend)}</div>
         </div>
       `;
-      item.addEventListener("click", () => selectChatFriend(fid));
+      item.addEventListener("click", () => selectChatFriend(friend.id));
       wrap.appendChild(item);
     });
   }
 
-  function summarizeMsg(m) {
-    if (m.type === "text") return escapeHtml(m.content);
-    if (m.type === "gif") return "GIF";
-    if (m.type === "voice") return "Voice message";
-    if (m.type === "system") return m.content;
-    return "";
-  }
-
-  function selectChatFriend(friendId) {
-    state.activeChatFriendId = friendId;
-    renderFriendsList();
+  async function selectChatFriend(friendId) {
     const friend = state.users[friendId];
+    if (!friend) return;
+    state.activeChatFriendId = friendId;
+    $("#chat-layout").classList.add("chat-open");
+    lastMsgId = 0;
+    shownIds = new Set();
+    renderFriendsList();
     $("#chat-partner-avatar").src = friend.avatar || AVATAR_FALLBACK;
     $("#chat-partner-name").textContent = friend.name;
     $("#chat-partner-status").textContent = friend.major || "";
     $("#chat-empty").classList.add("hidden");
     $("#chat-body").classList.remove("hidden");
-    renderMessages();
+    $("#chat-messages").innerHTML = "";
     updateSuspensionUI();
-  }
 
-  function renderMessages() {
-    const box = $("#chat-messages");
-    box.innerHTML = "";
-    const key = pairKey(state.currentUserId, state.activeChatFriendId);
-    const msgs = state.messages[key] || [];
-    msgs.forEach((m) => box.appendChild(renderMessageEl(m)));
-    box.scrollTop = box.scrollHeight;
-  }
-
-  function renderMessageEl(m) {
-    const div = document.createElement("div");
-    if (m.type === "system") {
-      div.className = "msg system";
-      div.textContent = m.content;
-      return div;
+    try {
+      const history = await api(`/chat/${encodeURIComponent(friendId)}/messages`);
+      if (state.activeChatFriendId !== friendId) return;   // switched chats meanwhile
+      history.forEach(appendMessage);
+    } catch (err) {
+      toast(err.message, "warn");
     }
+  }
+
+  function appendMessage(m) {
+    if (shownIds.has(m.id)) return;
+    shownIds.add(m.id);
+    lastMsgId = Math.max(lastMsgId, m.id);
+
+    const div = document.createElement("div");
     div.className = "msg " + (m.from === state.currentUserId ? "me" : "them");
     if (m.type === "text") {
       div.textContent = m.content;
@@ -805,7 +869,7 @@
       const img = document.createElement("img");
       img.className = "gif";
       img.src = m.content;
-      img.alt = "GIF";
+      img.alt = "Sticker";
       div.appendChild(img);
     } else if (m.type === "voice") {
       const audio = document.createElement("audio");
@@ -813,80 +877,74 @@
       audio.src = m.content;
       div.appendChild(audio);
     }
-    return div;
+    const box = $("#chat-messages");
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
   }
 
-  function pushMessage(type, content) {
-    const key = pairKey(state.currentUserId, state.activeChatFriendId);
-    if (!state.messages[key]) state.messages[key] = [];
-    state.messages[key].push({ from: state.currentUserId, type, content, ts: Date.now() });
-    renderMessages();
-    renderFriendsList();
+  function appendSystemMessage(text) {
+    const div = document.createElement("div");
+    div.className = "msg system";
+    div.textContent = text;
+    const box = $("#chat-messages");
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
   }
 
-  function pushSystemMessage(text) {
-    const key = pairKey(state.currentUserId, state.activeChatFriendId);
-    if (!state.messages[key]) state.messages[key] = [];
-    state.messages[key].push({ from: "system", type: "system", content: text, ts: Date.now() });
-    renderMessages();
-  }
+  /* ------------------------ Sending and moderation ----------------------- */
 
-  /* ------------------------------ Moderation ----------------------------- */
-  // Demo-only keyword filter. In production, pair this with a real moderation
-  // API (e.g. Perspective API / OpenAI moderation) for text, and a server-side
-  // image-safety API for photos — client-side filtering can always be bypassed.
-  const BANNED_WORDS = [
-    "fuck", "shit", "bitch", "asshole", "bastard", "slut", "whore",
-    "nigger", "faggot", "retard", // flagged as hate-speech/slur placeholders to block
-  ];
-
-  function moderateText(text) {
-    const lower = text.toLowerCase();
-    const hit = BANNED_WORDS.find((w) => lower.includes(w));
-    return { blocked: Boolean(hit) };
-  }
-
-  // Placeholder for image moderation — always "passes" in this demo because
-  // nudity detection needs a real ML service running server-side.
-  function moderateImage(_file) {
-    return { blocked: false };
-  }
-
-  function registerViolation() {
-    const uid = state.currentUserId;
-    state.violations[uid] = (state.violations[uid] || 0) + 1;
-    toast("Your message does not meet our system guidelines", "warn");
-    pushSystemMessage("⚠️ A message was removed for violating community guidelines.");
-    if (state.violations[uid] >= 3) {
-      state.suspendedUntil[uid] = Date.now() + 30 * 60 * 1000;
-      state.violations[uid] = 0;
-      toast("You've been temporarily suspended from chat for 30 minutes.", "warn", 6000);
-      updateSuspensionUI();
+  async function sendMessage(type, content) {
+    const friendId = state.activeChatFriendId;
+    if (!friendId || isSuspended()) return false;
+    try {
+      const msg = await api(`/chat/${encodeURIComponent(friendId)}/messages`, { method: "POST", body: { type, content } });
+      if (state.activeChatFriendId === friendId) appendMessage(msg);
+      pollOnce();                                   // refresh the friends list preview
+      return true;
+    } catch (err) {
+      const d = err.data;
+      if (d && d.violation) {
+        toast("Your message does not meet our system guidelines", "warn");
+        appendSystemMessage("⚠️ A message was removed for violating community guidelines.");
+        if (d.suspendedUntil) {
+          setChatSuspension(d.suspendedUntil);
+          toast("You've been temporarily suspended from chat for 30 minutes.", "warn", 6000);
+        }
+        return true;                                // the message is gone either way
+      }
+      if (d && d.suspendedUntil) setChatSuspension(d.suspendedUntil);
+      else toast(err.message, "warn");
+      return false;
     }
   }
 
   function isSuspended() {
-    const until = state.suspendedUntil[state.currentUserId];
-    return until && until > Date.now();
+    return chatSuspendedUntil > Date.now();
+  }
+
+  function setChatSuspension(iso) {
+    const until = iso ? new Date(iso).getTime() : 0;
+    if (until === chatSuspendedUntil) return;
+    chatSuspendedUntil = until;
+    updateSuspensionUI();
   }
 
   let suspensionTicker = null;
   function updateSuspensionUI() {
     const banner = $("#suspension-banner");
-    const input = $("#chat-input");
-    const sendBtn = $("#send-btn");
-    const voiceBtn = $("#voice-btn");
+    const controls = [$("#chat-input"), $("#send-btn"), $("#voice-btn")];
     clearInterval(suspensionTicker);
 
     if (isSuspended()) {
       banner.classList.remove("hidden");
-      input.disabled = true; sendBtn.disabled = true; voiceBtn.disabled = true;
+      controls.forEach((c) => (c.disabled = true));
       const tick = () => {
-        const left = state.suspendedUntil[state.currentUserId] - Date.now();
+        const left = chatSuspendedUntil - Date.now();
         if (left <= 0) {
-          banner.classList.add("hidden");
-          input.disabled = false; sendBtn.disabled = false; voiceBtn.disabled = false;
           clearInterval(suspensionTicker);
+          chatSuspendedUntil = 0;
+          banner.classList.add("hidden");
+          controls.forEach((c) => (c.disabled = false));
           toast("Your suspension has ended. Please follow the community guidelines.", "info");
         } else {
           banner.textContent = `You're temporarily suspended for repeated violations. Try again in ${fmtMMSS(left)}.`;
@@ -896,25 +954,16 @@
       suspensionTicker = setInterval(tick, 1000);
     } else {
       banner.classList.add("hidden");
-      input.disabled = false; sendBtn.disabled = false; voiceBtn.disabled = false;
+      controls.forEach((c) => (c.disabled = false));
     }
   }
 
-  /* ------------------------------ Sending text ---------------------------- */
-
-  function sendCurrentText() {
-    if (isSuspended()) return;
+  async function sendCurrentText() {
     const input = $("#chat-input");
     const text = input.value.trim();
-    if (!text) return;
-    const mod = moderateText(text);
-    if (mod.blocked) {
-      registerViolation();
-      input.value = "";
-      return;
-    }
-    pushMessage("text", text);
+    if (!text || isSuspended()) return;
     input.value = "";
+    if (!(await sendMessage("text", text))) input.value = text;   // keep the text if sending failed
   }
   $("#send-btn").addEventListener("click", sendCurrentText);
   $("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendCurrentText(); });
@@ -947,11 +996,7 @@
     }
   }
 
-  /* --------------------------------- GIFs ---------------------------------
-     No Giphy API key is configured in this demo, so a small built-in sticker
-     set is used instead. To go live with real GIF search, get a free key at
-     https://developers.giphy.com and fetch from their API inside loadGifs(). */
-  const GIPHY_API_KEY = ""; // <- add your key here to enable real GIF search
+  /* -------------------------------- Stickers ------------------------------- */
   const STICKER_SET = [
     { label: "Nice!", emoji: "👏" }, { label: "Let's go", emoji: "🚀" },
     { label: "Studying", emoji: "📖" }, { label: "Coffee time", emoji: "☕" },
@@ -967,22 +1012,16 @@
     );
   }
   const gifPicker = $("#gif-picker");
-  if (!GIPHY_API_KEY) {
-    const note = document.createElement("div");
-    note.className = "gif-note";
-    note.textContent = "Demo stickers shown below — add a Giphy API key in app.js for real GIF search.";
-    gifPicker.appendChild(note);
-  }
   STICKER_SET.forEach((s) => {
     const b = document.createElement("button");
     b.type = "button";
     b.style.fontSize = "22px";
     b.title = s.label;
     b.textContent = s.emoji;
-    b.addEventListener("click", () => {
+    b.addEventListener("click", async () => {
       if (isSuspended()) return;
-      pushMessage("gif", stickerDataUrl(s));
       togglePicker("gif-picker");
+      await sendMessage("gif", stickerDataUrl(s));
     });
     gifPicker.appendChild(b);
   });
@@ -991,9 +1030,10 @@
 
   let mediaRecorder = null;
   let audioChunks = [];
+  let recordTimeout = null;
 
   $("#voice-btn").addEventListener("click", async () => {
-    if (isSuspended()) return;
+    if (isSuspended() || mediaRecorder) return;
     if (!navigator.mediaDevices || !window.MediaRecorder) {
       toast("Voice recording isn't supported in this browser.", "warn");
       return;
@@ -1001,33 +1041,50 @@
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunks = [];
-      mediaRecorder = new MediaRecorder(stream);
+      mediaRecorder = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
       mediaRecorder.ondataavailable = (e) => audioChunks.push(e.data);
       mediaRecorder.start();
       $("#recording-indicator").classList.remove("hidden");
+      recordTimeout = setTimeout(() => $("#stop-recording-btn").click(), MAX_VOICE_SECONDS * 1000);
     } catch (err) {
       toast("Microphone permission was denied.", "warn");
     }
   });
 
+  function toDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  }
+
   $("#stop-recording-btn").addEventListener("click", () => {
     if (!mediaRecorder) return;
-    mediaRecorder.onstop = () => {
-      const blob = new Blob(audioChunks, { type: "audio/webm" });
-      const url = URL.createObjectURL(blob);
-      pushMessage("voice", url);
-      mediaRecorder.stream.getTracks().forEach((t) => t.stop());
-      mediaRecorder = null;
+    clearTimeout(recordTimeout);
+    const rec = mediaRecorder;
+    mediaRecorder = null;
+    rec.onstop = async () => {
+      rec.stream.getTracks().forEach((t) => t.stop());
+      const dataUrl = await toDataUrl(new Blob(audioChunks, { type: rec.mimeType || "audio/webm" }));
+      if (dataUrl.length > MAX_VOICE_CHARS) {
+        toast(`Voice message is too long (max about ${MAX_VOICE_SECONDS} seconds).`, "warn");
+        return;
+      }
+      await sendMessage("voice", dataUrl);
     };
-    mediaRecorder.stop();
+    rec.stop();
     $("#recording-indicator").classList.add("hidden");
   });
 
   $("#cancel-recording-btn").addEventListener("click", () => {
     if (!mediaRecorder) return;
-    mediaRecorder.onstop = () => mediaRecorder.stream.getTracks().forEach((t) => t.stop());
-    mediaRecorder.stop();
+    clearTimeout(recordTimeout);
+    const rec = mediaRecorder;
     mediaRecorder = null;
+    rec.onstop = () => rec.stream.getTracks().forEach((t) => t.stop());
+    rec.stop();
     $("#recording-indicator").classList.add("hidden");
   });
 
