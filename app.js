@@ -4,18 +4,10 @@
    NOTE
    - User accounts, friends and chat messages are stored by the backend (see
      /backend); the chat screen refreshes by polling every few seconds.
-   - There is no email service yet, so verification uses a fixed demo code.
-   - "Sending" a verification code is simulated: instead of emailing it, the
-     code is shown on-screen in an info banner/toast so you can test the
-     flow. Swap `sendVerificationEmail()` for a real API call when you have
-     a backend (e.g. Node/Express + SendGrid or AWS SES).
-   - Image/nudity moderation cannot run in the browser. `moderateImage()`
-     is a placeholder — wire it up to a real service (e.g. Google Vision
-     SafeSearch, AWS Rekognition) on your server before allowing uploads
-     in production.
-   - Passwords are only kept in memory for this demo. In production, never
-     store or compare plaintext passwords — hash them (e.g. bcrypt) on a
-     real backend. Nothing here is a substitute for that.
+   - Verification codes are emailed by the backend. Only when the backend runs
+     locally without email settings does it fall back to a fixed demo code
+     (it tells this page, which then shows a hint).
+   - Passwords are hashed by the backend; this file never stores them.
    ========================================================================= */
 
 (() => {
@@ -85,24 +77,21 @@
     setTimeout(() => el.remove(), duration);
   }
 
-  function genCode() {
-    // TEMP (no email service yet): the backend accepts this fixed demo code.
-    // Keep in sync with DEMO_CODE in backend/app/security.py.
-    return "555555";
-  }
-
-    function fmtMMSS(ms) {
+  function fmtMMSS(ms) {
     const total = Math.max(0, Math.ceil(ms / 1000));
     const m = String(Math.floor(total / 60)).padStart(2, "0");
     const s = String(total % 60).padStart(2, "0");
     return `${m}:${s}`;
   }
 
-  /* Simulated email send — shows the code in a toast/banner instead of a
-     real inbox, since this is a static front-end demo with no mail server. */
-  function sendVerificationEmail(email, code) {
-    console.log(`[demo] Verification code for ${email}: ${code}`);
-    toast(`Demo mode: code sent to ${email} → ${code}`, "info", 8000);
+  /* Tell the user a code was emailed. `res` is the backend's reply; it only
+     contains `devHint` when a local backend has no email service configured. */
+  function notifyCodeSent(email, res) {
+    if (res && res.devHint) {
+      toast(`Local mode (no email service): use code ${res.devHint}`, "info", 8000);
+    } else {
+      toast(`We emailed a 6-digit code to ${email}. Check your inbox (and spam folder).`, "info", 7000);
+    }
   }
 
   /* ------------------------------------------------------------------------
@@ -285,7 +274,14 @@
     })
   );
 
-  const CODE_TTL = 2 * 60 * 1000;
+  const CODE_TTL = 10 * 60 * 1000;     // matches the backend (codes last 10 minutes)
+  const RESEND_WAIT = 30 * 1000;       // matches the backend's resend cooldown
+
+  // Enable a "Resend code" button after the cooldown (and again if the code expires).
+  function enableResendLater(btn) {
+    btn.disabled = true;
+    setTimeout(() => { btn.disabled = false; }, RESEND_WAIT);
+  }
   let pendingSignup = null; // { id, email }
   let verifyCtl = null;
 
@@ -305,9 +301,9 @@
     }
     setBusy(btn, true);
     try {
-      await api("/auth/signup", { method: "POST", body: { id, name, email, password } });
+      const sent = await api("/auth/signup", { method: "POST", body: { id, name, email, password } });
       pendingSignup = { id, email };
-      sendVerificationEmail(email, genCode());
+      notifyCodeSent(email, sent);
       showScreen("screen-verify");
       openVerifyScreen(`We sent a 6-digit code to ${email}.`);
     } catch (err) {
@@ -322,7 +318,7 @@
     $("#verify-error").textContent = "";
     const codeCtl = buildCodeInputs($("#code-inputs"));
     codeCtl.focusFirst();
-    $("#resend-btn").disabled = true;
+    enableResendLater($("#resend-btn"));
 
     if (verifyCtl) verifyCtl.timer.cancel();
     const timer = startCountdown($("#verify-timer"), CODE_TTL, () => {
@@ -359,8 +355,8 @@
   $("#resend-btn").addEventListener("click", async () => {
     if (!pendingSignup) return;
     try {
-      await api("/auth/resend", { method: "POST", body: { id: pendingSignup.id } });
-      sendVerificationEmail(pendingSignup.email, genCode());
+      const sent = await api("/auth/resend", { method: "POST", body: { id: pendingSignup.id } });
+      notifyCodeSent(pendingSignup.email, sent);
       openVerifyScreen($("#verify-info").textContent);
       toast("A new code has been sent.", "success");
     } catch (err) {
@@ -457,7 +453,7 @@
     forgot.codeCtl = buildCodeInputs($("#forgot-code-inputs"));
     forgot.codeCtl.focusFirst();
     $("#forgot-reset-error").textContent = "";
-    $("#forgot-resend-btn").disabled = true;
+    enableResendLater($("#forgot-resend-btn"));
     forgot.timer = startCountdown($("#forgot-timer"), CODE_TTL, () => {
       forgot.codeCtl.disable(true);
       $("#forgot-reset-error").textContent = "Code expired. Tap “Resend code”.";
@@ -482,10 +478,10 @@
     const btn = e.submitter || $("#forgot-request-form button[type=submit]");
     setBusy(btn, true);
     try {
-      await api("/auth/forgot/request", { method: "POST", body: { id, email } });
+      const sent = await api("/auth/forgot/request", { method: "POST", body: { id, email } });
       errEl.textContent = "";
       forgot = { id, email, codeCtl: null, timer: null };
-      sendVerificationEmail(email, genCode());
+      notifyCodeSent(email, sent);
       $("#forgot-request-form").classList.add("hidden");
       $("#forgot-reset-form").classList.remove("hidden");
       startForgotCode();
@@ -499,8 +495,8 @@
   $("#forgot-resend-btn").addEventListener("click", async () => {
     if (!forgot) return;
     try {
-      await api("/auth/forgot/request", { method: "POST", body: { id: forgot.id, email: forgot.email } });
-      sendVerificationEmail(forgot.email, genCode());
+      const sent = await api("/auth/forgot/request", { method: "POST", body: { id: forgot.id, email: forgot.email } });
+      notifyCodeSent(forgot.email, sent);
       startForgotCode();
       toast("A new code has been sent.", "success");
     } catch (err) {
@@ -559,7 +555,7 @@
     codeCtl.focusFirst();
     $("#cp-verify-error").textContent = "";
     $("#cp-new-password").value = "";
-    $("#cp-resend-btn").disabled = true;
+    enableResendLater($("#cp-resend-btn"));
     const timer = startCountdown($("#cp-timer"), CODE_TTL, () => {
       codeCtl.disable(true);
       $("#cp-verify-error").textContent = "Code expired. Tap “Resend code”.";
@@ -582,8 +578,8 @@
     const btn = e.submitter || $("#cp-request-form button[type=submit]");
     setBusy(btn, true);
     try {
-      await api("/auth/change-password/request", { method: "POST" });
-      sendVerificationEmail(state.users[state.currentUserId].email, genCode());
+      const sent = await api("/auth/change-password/request", { method: "POST" });
+      notifyCodeSent(state.users[state.currentUserId].email, sent);
       $("#cp-request-form").classList.add("hidden");
       $("#cp-verify-form").classList.remove("hidden");
       startChangePwCode();
@@ -596,8 +592,8 @@
 
   $("#cp-resend-btn").addEventListener("click", async () => {
     try {
-      await api("/auth/change-password/request", { method: "POST" });
-      sendVerificationEmail(state.users[state.currentUserId].email, genCode());
+      const sent = await api("/auth/change-password/request", { method: "POST" });
+      notifyCodeSent(state.users[state.currentUserId].email, sent);
       startChangePwCode();
       toast("A new code has been sent.", "success");
     } catch (err) {

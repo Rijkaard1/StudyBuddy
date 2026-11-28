@@ -1,16 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from . import models, schemas, security
+from . import codes, models, schemas, security
 from .database import get_db
 from .deps import account_block_reason, get_current_user, user_out
 
 router = APIRouter()
-
-
-def _check_code(code: str):
-    if code != security.DEMO_CODE:
-        raise HTTPException(400, "Incorrect code. Please try again.")
 
 
 def _token_response(user: models.User, db: Session):
@@ -37,7 +32,8 @@ def signup(p: schemas.SignupIn, db: Session = Depends(get_db)):
     user.is_verified = False
     db.add(user)
     db.commit()
-    return {"message": f"Verification code sent to {p.email}"}
+    extra = codes.issue(db, user, "signup")
+    return {"message": f"Verification code sent to {p.email}", **extra}
 
 
 @router.post("/auth/resend")
@@ -45,7 +41,10 @@ def resend(p: schemas.IdIn, db: Session = Depends(get_db)):
     user = db.get(models.User, p.id)
     if not user:
         raise HTTPException(404, "Account not found.")
-    return {"message": f"A new code was sent to {user.email}"}
+    if user.is_verified:
+        raise HTTPException(400, "This account is already verified. Please log in.")
+    extra = codes.issue(db, user, "signup")
+    return {"message": f"A new code was sent to {user.email}", **extra}
 
 
 @router.post("/auth/verify")
@@ -53,7 +52,9 @@ def verify(p: schemas.VerifyIn, db: Session = Depends(get_db)):
     user = db.get(models.User, p.id)
     if not user:
         raise HTTPException(404, "Account not found.")
-    _check_code(p.code)
+    if user.is_verified:
+        raise HTTPException(400, "This account is already verified. Please log in.")
+    codes.check(db, user, "signup", p.code)
     user.is_verified = True
     return _token_response(user, db)
 
@@ -76,7 +77,10 @@ def forgot_request(p: schemas.ForgotRequestIn, db: Session = Depends(get_db)):
     user = db.get(models.User, p.id.strip())
     if not user or user.email.lower() != p.email.strip().lower():
         raise HTTPException(404, "We couldn't match that Student ID with that email.")
-    return {"message": f"Verification code sent to {user.email}"}
+    if not user.is_verified or user.role != "student":
+        raise HTTPException(404, "We couldn't match that Student ID with that email.")
+    extra = codes.issue(db, user, "reset")
+    return {"message": f"Verification code sent to {user.email}", **extra}
 
 
 @router.post("/auth/forgot/reset")
@@ -84,15 +88,16 @@ def forgot_reset(p: schemas.ForgotResetIn, db: Session = Depends(get_db)):
     user = db.get(models.User, p.id)
     if not user:
         raise HTTPException(404, "Account not found.")
-    _check_code(p.code)
+    codes.check(db, user, "reset", p.code)
     user.password_hash = security.hash_password(p.new_password)
     db.commit()
     return {"message": "Password updated."}
 
 
 @router.post("/auth/change-password/request")
-def change_password_request(user: models.User = Depends(get_current_user)):
-    return {"message": f"Verification code sent to {user.email}"}
+def change_password_request(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    extra = codes.issue(db, user, "change")
+    return {"message": f"Verification code sent to {user.email}", **extra}
 
 
 @router.post("/auth/change-password/confirm")
@@ -101,7 +106,7 @@ def change_password_confirm(
     user: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _check_code(p.code)
+    codes.check(db, user, "change", p.code)
     user.password_hash = security.hash_password(p.new_password)
     db.commit()
     return {"message": "Password updated."}

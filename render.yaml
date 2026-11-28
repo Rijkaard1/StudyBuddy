@@ -16,3 +16,9 @@ services:
         generateValue: true    # Render creates a random secret
       - key: CORS_ORIGINS
         value: https://rijkaard1.github.io
+      - key: BREVO_API_KEY
+        sync: false            # Brevo API key (never commit it)
+      - key: MAIL_FROM
+        sync: false            # sender address verified in Brevo
+      - key: MAIL_FROM_NAME
+        value: StudyBuddy
