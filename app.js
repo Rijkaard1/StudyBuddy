@@ -34,8 +34,8 @@
     "data:image/svg+xml;utf8," +
     encodeURIComponent(
       `<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>
-         <rect width='96' height='96' fill='#FFE3CC'/>
-         <text x='48' y='58' font-size='40' text-anchor='middle' fill='#C7481E' font-family='sans-serif'>?</text>
+         <rect width='96' height='96' fill='#E9E7FF'/>
+         <text x='48' y='58' font-size='40' text-anchor='middle' fill='#5B4BFF' font-family='sans-serif'>?</text>
        </svg>`
     );
 
@@ -45,13 +45,13 @@
       encodeURIComponent(
         `<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'>
            <rect width='96' height='96' fill='${seed.color}'/>
-           <text x='48' y='60' font-size='38' text-anchor='middle' fill='#ffffff' font-family='Baloo 2, sans-serif' font-weight='700'>${seed.initials}</text>
+           <text x='48' y='60' font-size='38' text-anchor='middle' fill='#ffffff' font-family="Plus Jakarta Sans, sans-serif" font-weight='700'>${seed.initials}</text>
          </svg>`
       )
     );
   }
 
-  const SEED_COLORS = ["#E8622C", "#F2823D", "#C7481E", "#FF9F5A", "#D9713C"];
+  const SEED_COLORS = ["#5B4BFF", "#7A5CF6", "#9B5CF6", "#FF6B81", "#3B82F6"];
 
   function makeSeedUser(id, name, major, gender, free, cls) {
     const initials = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -929,9 +929,9 @@
   function stickerDataUrl(s) {
     return "data:image/svg+xml;utf8," + encodeURIComponent(
       `<svg xmlns='http://www.w3.org/2000/svg' width='140' height='100'>
-         <rect width='140' height='100' rx='14' fill='#FFE3CC'/>
+         <rect width='140' height='100' rx='14' fill='#E9E7FF'/>
          <text x='70' y='50' font-size='34' text-anchor='middle'>${s.emoji}</text>
-         <text x='70' y='82' font-size='11' text-anchor='middle' fill='#C7481E' font-family='sans-serif'>${s.label}</text>
+         <text x='70' y='82' font-size='11' text-anchor='middle' fill='#5B4BFF' font-family='sans-serif'>${s.label}</text>
        </svg>`
     );
   }
