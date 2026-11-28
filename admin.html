@@ -9,6 +9,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  .boot-splash { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #F6F7FB; }
+  .boot-splash.hidden { display: none; }
+  .boot-logo { width: 72px; height: auto; }
+  .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
+</style>
 <link rel="stylesheet" href="style.css?v=3">
 <link rel="stylesheet" href="admin.css">
 </head>
@@ -16,8 +22,14 @@
 
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+<!-- Shown while a saved admin session is being checked, so the login form doesn't flash -->
+<div id="boot-splash" class="boot-splash" role="status">
+  <img src="logo/logo-icon.svg" alt="StudyBuddy" class="boot-logo">
+  <p id="boot-text" class="boot-text">Loading…</p>
+</div>
+
 <!-- ============ ADMIN LOGIN ============ -->
-<section id="admin-login" class="screen active">
+<section id="admin-login" class="screen">
   <div class="auth-shell single">
     <div class="auth-card">
       <div class="verify-icon"><img src="logo/logo-icon.svg" alt="" style="width:38px"></div>
@@ -117,6 +129,6 @@
 </div>
 
 <script src="config.js?v=3"></script>
-<script src="admin.js"></script>
+<script src="admin.js?v=3"></script>
 </body>
 </html>
