@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from . import models, security
 from .database import Base, SessionLocal, engine
+from .admin import router as admin_router
 from .routes import router
 
 DEMO_USERS = [
@@ -35,10 +36,41 @@ def seed_demo_users():
         db.close()
 
 
+def ensure_admin():
+    """Create or update the admin account from environment variables.
+
+    Set ADMIN_ID and ADMIN_PASSWORD (and optionally ADMIN_NAME / ADMIN_EMAIL)
+    in the host's dashboard. The credentials never live in the code, and
+    changing ADMIN_PASSWORD there changes the admin's password on next start.
+    """
+    admin_id = os.getenv("ADMIN_ID", "").strip()
+    admin_pw = os.getenv("ADMIN_PASSWORD", "")
+    if not admin_id or not admin_pw:
+        return
+    db = SessionLocal()
+    try:
+        user = db.get(models.User, admin_id)
+        if user is None:
+            user = models.User(
+                id=admin_id,
+                name=os.getenv("ADMIN_NAME", "Admin"),
+                email=os.getenv("ADMIN_EMAIL", f"{admin_id}@admin.local").lower(),
+            )
+            db.add(user)
+        user.role, user.is_verified = "admin", True
+        user.status, user.suspended_until = "active", None
+        if not security.verify_password(admin_pw, user.password_hash or ""):
+            user.password_hash = security.hash_password(admin_pw)
+        db.commit()
+    finally:
+        db.close()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     seed_demo_users()
+    ensure_admin()
     yield
 
 
@@ -48,6 +80,7 @@ app = FastAPI(title="StudyBuddy API", lifespan=lifespan)
 origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
+app.include_router(admin_router)
 
 
 @app.get("/health")
