@@ -15,8 +15,10 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Sign up with email verification, login, forgot password, and change password
 - Profile setup: gender, major, free days, class days, photo
 - Search classmates by name or major, and filter by major and free day
-- Add friends and chat: text, emoji, stickers, and voice messages
-- Basic chat moderation: a banned-word filter with a 30-minute suspension after 3 violations
+- Add friends and chat: text, emoji, stickers, and voice messages (up to about 30 seconds)
+- Friends and messages are saved in the database, so chats are still there after a reload or on another device
+- New messages appear within about 3 seconds (the chat refreshes by polling)
+- Server-side chat moderation: a banned-word filter, with a 30-minute chat suspension after 3 violations
 
 **Admin**
 - See every user with their status, email, join date, and last active time
@@ -36,11 +38,12 @@ logo/                             Logo and favicon (SVG)
 backend/                          FastAPI backend
   app/main.py                     App setup, demo data, admin account creation
   app/routes.py                   Signup, login, password, profile, user list
+  app/chat.py, moderation.py      Friends, messages, polling, chat moderation
   app/admin.py                    Admin endpoints
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py      Smoke tests
+  test_api.py, test_admin.py, test_chat.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -82,6 +85,7 @@ With a server running on a throwaway database:
 cd backend
 venv\Scripts\python test_api.py        # accounts, login, profile, passwords
 venv\Scripts\python test_admin.py http://127.0.0.1:8001   # admin features, needs ADMIN_ID=admintest and ADMIN_PASSWORD=testpass123
+venv\Scripts\python test_chat.py http://127.0.0.1:8002    # friends and chat, same admin variables
 ```
 
 ## Deployment
@@ -109,7 +113,9 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 
 ## Limitations
 
-- Chat messages and friendships are not stored yet. They live in memory and reset on page reload.
+- Chat uses polling (every 3 seconds), not real-time WebSockets, so messages can take a few seconds to appear.
+- Voice messages are stored in the database and limited to about 30 seconds.
+- Anyone can start a chat with anyone: adding a friend is instant, with no request and accept step.
 - No email service: verification uses the fixed code `555555`.
 - Image moderation is a placeholder that always passes.
 - Stickers replace real GIF search; add a Giphy key in `app.js` to enable it.
@@ -118,6 +124,6 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 
 ## Next steps
 
-- Store chat messages and friendships in the database, with real-time delivery
+- Real-time chat over WebSockets, unread counts, and friend requests
 - Send real verification emails and remove the fixed code
 - Limit repeated login attempts

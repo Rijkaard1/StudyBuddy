@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import models, security
 from .database import Base, SessionLocal, engine
 from .admin import router as admin_router
+from .chat import router as chat_router
 from .routes import router
 
 DEMO_USERS = [
@@ -81,6 +82,7 @@ origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.str
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
 app.include_router(admin_router)
+app.include_router(chat_router)
 
 
 @app.get("/health")
