@@ -14,10 +14,16 @@
 
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
+<!-- Shown while a saved login is being checked, so the login form doesn't flash -->
+<div id="boot-splash" class="boot-splash" role="status">
+  <img src="logo/logo-icon.svg" alt="StudyBuddy" class="boot-logo">
+  <p id="boot-text" class="boot-text">Loading…</p>
+</div>
+
 <div id="app">
 
   <!-- ============ LOGIN SCREEN ============ -->
-  <section id="screen-login" class="screen active">
+  <section id="screen-login" class="screen">
     <div class="auth-shell">
       <div class="brand-panel">
         <div class="brand-mark" id="brand-mark"><img src="logo/logo-icon-white.svg" alt="StudyBuddy"></div>

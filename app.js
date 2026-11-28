@@ -69,6 +69,7 @@
   const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 
   function showScreen(id) {
+    $("#boot-splash").classList.add("hidden");
     $$(".screen").forEach((s) => s.classList.remove("active"));
     const target = document.getElementById(id);
     if (target) target.classList.add("active");
@@ -1094,12 +1095,18 @@
   // Restore a previous session, if any.
   (async () => {
     if (!token) return showScreen("screen-login");
+    // The free server sleeps when idle; tell the user why this may take a moment.
+    const slow = setTimeout(() => {
+      $("#boot-text").textContent = "Waking up the server… this can take up to a minute.";
+    }, 3500);
     try {
       const me = remember(await api("/users/me"));
       state.currentUserId = me.id;
       await logIn();
     } catch {
       endSession();
+    } finally {
+      clearTimeout(slow);
     }
   })();
 })();
