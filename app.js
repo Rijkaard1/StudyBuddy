@@ -115,7 +115,7 @@
     // TEMP (frontend-only testing, no backend yet): always return a fixed
     // code so you don't have to read it out of the toast/console each time.
     // Revert to the random version below once the real backend is wired up.
-    return "555666";
+    return "555555";
     // return String(Math.floor(100000 + Math.random() * 900000));
   }
 
