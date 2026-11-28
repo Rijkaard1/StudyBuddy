@@ -34,6 +34,7 @@
   }
 
   function showScreen(id) {
+    $("#boot-splash").classList.add("hidden");
     $$(".screen").forEach((s) => s.classList.toggle("active", s.id === id));
   }
 
@@ -258,6 +259,12 @@
   /* -------------------------------- init -------------------------------- */
 
   if (token) {
-    openDashboard().catch(() => signOut());
+    // The free server sleeps when idle; tell the user why this may take a moment.
+    const slow = setTimeout(() => {
+      $("#boot-text").textContent = "Waking up the server… this can take up to a minute.";
+    }, 3500);
+    openDashboard().catch(() => signOut()).finally(() => clearTimeout(slow));
+  } else {
+    showScreen("admin-login");
   }
 })();
