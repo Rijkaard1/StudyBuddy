@@ -1,10 +1,11 @@
 /* =========================================================================
    StudyBuddy — front-end prototype
    -------------------------------------------------------------------------
-   IMPORTANT — this is a static, front-end-only demo:
-   - There is no real server, database, or email service. Everything below
-     (accounts, verification codes, messages) lives in memory and resets on
-     page reload.
+   NOTE
+   - User accounts, login and profiles are stored by the backend (see
+     /backend). Chat messages and friendships still live in memory and reset
+     on page reload.
+   - There is no email service yet, so verification uses a fixed demo code.
    - "Sending" a verification code is simulated: instead of emailing it, the
      code is shown on-screen in an info banner/toast so you can test the
      flow. Swap `sendVerificationEmail()` for a real API call when you have
@@ -53,26 +54,6 @@
 
   const SEED_COLORS = ["#5B4BFF", "#7A5CF6", "#9B5CF6", "#FF6B81", "#3B82F6"];
 
-  function makeSeedUser(id, name, major, gender, free, cls) {
-    const initials = name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-    const color = SEED_COLORS[id.length % SEED_COLORS.length];
-    return {
-      id, name, major, gender, freeDays: free, classDays: cls,
-      email: `${id}@kbu.ac.th`, password: "demo123",
-      avatar: seedAvatar({ initials, color }),
-      verified: true, extra: "",
-    };
-  }
-
-  const seedUsers = [
-    makeSeedUser("6511000001", "Ploy Sirisak", "Computer Science", "Female", ["Mon", "Wed", "Fri"], ["Tue", "Thu"]),
-    makeSeedUser("6511000002", "Nat Anuwat", "Business Administration", "Male", ["Tue", "Thu", "Sat"], ["Mon", "Wed"]),
-    makeSeedUser("6511000003", "Mint Chayapa", "Nursing", "Female", ["Sat", "Sun"], ["Mon", "Tue", "Wed"]),
-    makeSeedUser("6511000004", "Book Teerapat", "Engineering", "Male", ["Mon", "Tue", "Wed", "Thu"], ["Fri"]),
-    makeSeedUser("6511000005", "Fah Warisara", "Communication Arts", "Female", ["Wed", "Fri", "Sun"], ["Mon", "Tue"]),
-    makeSeedUser("6511000006", "Kong Pasin", "Accounting", "Male", ["Thu", "Fri", "Sat"], ["Mon", "Wed"]),
-  ];
-
   /* ------------------------------ App state ----------------------------- */
 
   const state = {
@@ -87,8 +68,6 @@
     suspendedUntil: {}, // userId -> timestamp
     activeChatFriendId: null,
   };
-
-  seedUsers.forEach((u) => (state.users[u.id] = u));
 
   /* --------------------------------- Utils -------------------------------- */
 
@@ -112,11 +91,9 @@
   }
 
   function genCode() {
-    // TEMP (frontend-only testing, no backend yet): always return a fixed
-    // code so you don't have to read it out of the toast/console each time.
-    // Revert to the random version below once the real backend is wired up.
+    // TEMP (no email service yet): the backend accepts this fixed demo code.
+    // Keep in sync with DEMO_CODE in backend/app/security.py.
     return "555555";
-    // return String(Math.floor(100000 + Math.random() * 900000));
   }
 
   function pairKey(a, b) {
@@ -186,43 +163,101 @@
   }
 
   /* =========================================================================
+     API  (accounts are stored in the backend database)
+     ========================================================================= */
+
+  const API_BASE = window.STUDYBUDDY_API || "http://127.0.0.1:8000";
+  let token = localStorage.getItem("sb_token") || null;
+
+  async function api(path, { method = "GET", body } = {}) {
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    let res;
+    try {
+      res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    } catch {
+      throw new Error("Can't reach the server. It may be starting up — please try again in a moment.");
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (res.status === 401 && token && !path.startsWith("/auth/login")) {
+        endSession();
+        throw new Error("Your session expired. Please log in again.");
+      }
+      let msg = data.detail || "Something went wrong.";
+      if (Array.isArray(msg)) msg = msg.map((e) => e.msg.replace(/^Value error, /, "")).join(" ");
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  // Give users without a photo a generated initials avatar, and cache them.
+  function remember(u) {
+    if (!u.avatar) {
+      const initials = u.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+      u.avatar = seedAvatar({ initials, color: SEED_COLORS[u.id.length % SEED_COLORS.length] });
+    }
+    u.extra = u.extra || "";
+    state.users[u.id] = u;
+    return u;
+  }
+
+  function setBusy(btn, busy) {
+    if (btn) btn.disabled = busy;
+  }
+
+  function endSession() {
+    token = null;
+    localStorage.removeItem("sb_token");
+    state.currentUserId = null;
+    state.activeChatFriendId = null;
+    showScreen("screen-login");
+  }
+
+  /* =========================================================================
      LOGIN
      ========================================================================= */
 
-  $("#login-form").addEventListener("submit", (e) => {
+  function saveSession(data) {
+    token = data.access_token;
+    localStorage.setItem("sb_token", token);
+    remember(data.user);
+    state.currentUserId = data.user.id;
+  }
+
+  $("#login-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("#login-id").value.trim();
     const password = $("#login-password").value;
     const errEl = $("#login-error");
+    const btn = e.submitter || $("#login-form button[type=submit]");
     errEl.textContent = "";
-
-    const user = state.users[id];
-    if (!user || user.password !== password) {
-      errEl.textContent = "Incorrect Student ID or password.";
-      return;
+    setBusy(btn, true);
+    try {
+      saveSession(await api("/auth/login", { method: "POST", body: { id, password } }));
+      await logIn();
+    } catch (err) {
+      errEl.textContent = err.message;
+    } finally {
+      setBusy(btn, false);
     }
-    if (!user.verified) {
-      errEl.textContent = "This account hasn't been verified yet. Please sign up again.";
-      return;
-    }
-    logIn(user.id);
   });
 
-  function logIn(userId) {
-    state.currentUserId = userId;
-    const user = state.users[userId];
+  async function logIn() {
+    const user = state.users[state.currentUserId];
     $("#topbar-avatar").src = user.avatar || AVATAR_FALLBACK;
     $("#topbar-name").textContent = user.name.split(" ")[0];
     populateFilterOptions();
+    try {
+      (await api("/users")).forEach(remember);
+    } catch (err) {
+      toast(err.message, "warn");
+    }
     renderResults(getAllOtherUsers());
     showScreen("screen-main");
   }
 
-  $("#logout-btn").addEventListener("click", () => {
-    state.currentUserId = null;
-    state.activeChatFriendId = null;
-    showScreen("screen-login");
-  });
+  $("#logout-btn").addEventListener("click", endSession);
 
   /* =========================================================================
      SIGN UP  →  VERIFY  →  PROFILE SETUP
@@ -241,113 +276,87 @@
     })
   );
 
-  $("#signup-form").addEventListener("submit", (e) => {
+  const CODE_TTL = 2 * 60 * 1000;
+  let pendingSignup = null; // { id, email }
+  let verifyCtl = null;
+
+  $("#signup-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("#signup-id").value.trim();
     const name = $("#signup-name").value.trim();
     const email = $("#signup-email").value.trim();
     const password = $("#signup-password").value;
     const errEl = $("#signup-error");
+    const btn = e.submitter || $("#signup-form button[type=submit]");
     errEl.textContent = "";
 
     if (!id || !name || !email || password.length < 6) {
       errEl.textContent = "Please fill every field (password: 6+ characters).";
       return;
     }
-    if (state.users[id]) {
-      errEl.textContent = "An account with this Student ID already exists.";
-      return;
+    setBusy(btn, true);
+    try {
+      await api("/auth/signup", { method: "POST", body: { id, name, email, password } });
+      pendingSignup = { id, email };
+      sendVerificationEmail(email, genCode());
+      showScreen("screen-verify");
+      openVerifyScreen(`We sent a 6-digit code to ${email}.`);
+    } catch (err) {
+      errEl.textContent = err.message;
+    } finally {
+      setBusy(btn, false);
     }
-
-    const code = genCode();
-    state.pendingSignup = {
-      id, name, email, password,
-      code, attempts: 0,
-      expiresAt: Date.now() + 2 * 60 * 1000,
-    };
-    sendVerificationEmail(email, code);
-    showScreen("screen-verify");
-    openVerifyScreen({
-      infoText: `We sent a 6-digit code to ${email}.`,
-      onSuccess: completeSignup,
-      getPending: () => state.pendingSignup,
-      onResend: () => {
-        const p = state.pendingSignup;
-        p.code = genCode();
-        p.expiresAt = Date.now() + 2 * 60 * 1000;
-        p.attempts = 0;
-        sendVerificationEmail(p.email, p.code);
-      },
-    });
   });
 
-  function completeSignup() {
-    const p = state.pendingSignup;
-    const user = {
-      id: p.id, name: p.name, email: p.email, password: p.password,
-      major: "", gender: "", freeDays: [], classDays: [],
-      avatar: "", verified: true, extra: "",
-    };
-    state.users[p.id] = user;
-    state.currentUserId = p.id;
-    state.pendingSignup = null;
-    toast("Email verified! Let's set up your profile.", "success");
-    openProfileSetup();
-  }
-
-  /* --------- shared verify screen wiring (used by signup + forgot pw + change pw kept separate for clarity) --------- */
-  let verifyCtl = null;
-  function openVerifyScreen({ infoText, onSuccess, getPending, onResend }) {
+  function openVerifyScreen(infoText) {
     $("#verify-info").textContent = infoText;
     $("#verify-error").textContent = "";
     const codeCtl = buildCodeInputs($("#code-inputs"));
-    codeCtl.disable(false);
     codeCtl.focusFirst();
     $("#resend-btn").disabled = true;
 
     if (verifyCtl) verifyCtl.timer.cancel();
-    const timer = startCountdown($("#verify-timer"), getPending().expiresAt - Date.now(), () => {
+    const timer = startCountdown($("#verify-timer"), CODE_TTL, () => {
       codeCtl.disable(true);
       $("#verify-error").textContent = "Code expired. Tap “Resend code” to get a new one.";
       $("#resend-btn").disabled = false;
     });
-    verifyCtl = { codeCtl, timer, onSuccess, getPending, onResend };
+    verifyCtl = { codeCtl, timer };
   }
 
-  $("#verify-btn").addEventListener("click", () => {
-    if (!verifyCtl) return;
-    const pending = verifyCtl.getPending();
-    if (!pending) return;
+  $("#verify-btn").addEventListener("click", async () => {
+    if (!verifyCtl || !pendingSignup) return;
     const entered = verifyCtl.codeCtl.value();
     if (entered.length < 6) {
       $("#verify-error").textContent = "Enter all 6 digits.";
       return;
     }
-    if (Date.now() > pending.expiresAt) {
-      $("#verify-error").textContent = "Code expired. Tap “Resend code” to get a new one.";
-      return;
-    }
-    if (entered !== pending.code) {
-      pending.attempts = (pending.attempts || 0) + 1;
-      $("#verify-error").textContent = `Incorrect code. Please try again (attempt ${pending.attempts}).`;
+    const btn = $("#verify-btn");
+    setBusy(btn, true);
+    try {
+      saveSession(await api("/auth/verify", { method: "POST", body: { id: pendingSignup.id, code: entered } }));
+      verifyCtl.timer.cancel();
+      pendingSignup = null;
+      toast("Email verified! Let's set up your profile.", "success");
+      openProfileSetup();
+    } catch (err) {
+      $("#verify-error").textContent = err.message;
       verifyCtl.codeCtl.clear();
-      return;
+    } finally {
+      setBusy(btn, false);
     }
-    verifyCtl.timer.cancel();
-    verifyCtl.onSuccess();
   });
 
-  $("#resend-btn").addEventListener("click", () => {
-    if (!verifyCtl) return;
-    verifyCtl.onResend();
-    const pending = verifyCtl.getPending();
-    openVerifyScreen({
-      infoText: $("#verify-info").textContent,
-      onSuccess: verifyCtl.onSuccess,
-      getPending: verifyCtl.getPending,
-      onResend: verifyCtl.onResend,
-    });
-    toast("A new code has been sent.", "success");
+  $("#resend-btn").addEventListener("click", async () => {
+    if (!pendingSignup) return;
+    try {
+      await api("/auth/resend", { method: "POST", body: { id: pendingSignup.id } });
+      sendVerificationEmail(pendingSignup.email, genCode());
+      openVerifyScreen($("#verify-info").textContent);
+      toast("A new code has been sent.", "success");
+    } catch (err) {
+      $("#verify-error").textContent = err.message;
+    }
   });
 
   /* --------------------------- Profile setup --------------------------- */
@@ -387,6 +396,11 @@
   $("#avatar-input").addEventListener("change", (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (file.size > 400 * 1024) {
+      toast("Please choose a photo under 400 KB.", "warn");
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       uploadedAvatarDataUrl = reader.result;
@@ -397,25 +411,50 @@
     reader.readAsDataURL(file);
   });
 
-  $("#profile-setup-form").addEventListener("submit", (e) => {
+  $("#profile-setup-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const user = state.users[state.currentUserId];
-    user.gender = $("#setup-gender").value;
-    user.major = $("#setup-major").value.trim();
-    user.freeDays = freeDaysCtl.values();
-    user.classDays = classDaysCtl.values();
-    user.avatar = uploadedAvatarDataUrl || seedAvatar({
-      initials: user.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase(),
-      color: SEED_COLORS[user.id.length % SEED_COLORS.length],
-    });
-    uploadedAvatarDataUrl = "";
-    toast("Profile saved. Welcome to StudyBuddy!", "success");
-    logIn(user.id);
+    const btn = e.submitter || $("#profile-setup-form button[type=submit]");
+    setBusy(btn, true);
+    try {
+      const saved = await api("/users/me/profile", {
+        method: "PUT",
+        body: {
+          gender: $("#setup-gender").value,
+          major: $("#setup-major").value.trim(),
+          freeDays: freeDaysCtl.values(),
+          classDays: classDaysCtl.values(),
+          avatar: uploadedAvatarDataUrl,
+        },
+      });
+      uploadedAvatarDataUrl = "";
+      remember(saved);
+      toast("Profile saved. Welcome to StudyBuddy!", "success");
+      await logIn();
+    } catch (err) {
+      toast(err.message, "warn");
+    } finally {
+      setBusy(btn, false);
+    }
   });
 
   /* =========================================================================
      FORGOT PASSWORD (logged out)
      ========================================================================= */
+
+  let forgot = null; // { id, email, codeCtl, timer }
+
+  function startForgotCode() {
+    if (forgot.timer) forgot.timer.cancel();
+    forgot.codeCtl = buildCodeInputs($("#forgot-code-inputs"));
+    forgot.codeCtl.focusFirst();
+    $("#forgot-reset-error").textContent = "";
+    $("#forgot-resend-btn").disabled = true;
+    forgot.timer = startCountdown($("#forgot-timer"), CODE_TTL, () => {
+      forgot.codeCtl.disable(true);
+      $("#forgot-reset-error").textContent = "Code expired. Tap “Resend code”.";
+      $("#forgot-resend-btn").disabled = false;
+    });
+  }
 
   $("#go-forgot").addEventListener("click", () => {
     $("#forgot-request-form").classList.remove("hidden");
@@ -426,78 +465,64 @@
     showScreen("screen-forgot");
   });
 
-  $("#forgot-request-form").addEventListener("submit", (e) => {
+  $("#forgot-request-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const id = $("#forgot-id").value.trim();
     const email = $("#forgot-email").value.trim();
     const errEl = $("#forgot-error");
-    const user = state.users[id];
-    if (!user || user.email.toLowerCase() !== email.toLowerCase()) {
-      errEl.textContent = "We couldn't match that Student ID with that email.";
-      return;
+    const btn = e.submitter || $("#forgot-request-form button[type=submit]");
+    setBusy(btn, true);
+    try {
+      await api("/auth/forgot/request", { method: "POST", body: { id, email } });
+      errEl.textContent = "";
+      forgot = { id, email, codeCtl: null, timer: null };
+      sendVerificationEmail(email, genCode());
+      $("#forgot-request-form").classList.add("hidden");
+      $("#forgot-reset-form").classList.remove("hidden");
+      startForgotCode();
+    } catch (err) {
+      errEl.textContent = err.message;
+    } finally {
+      setBusy(btn, false);
     }
-    errEl.textContent = "";
-    const code = genCode();
-    state.pendingReset = { id, email, code, attempts: 0, expiresAt: Date.now() + 2 * 60 * 1000 };
-    sendVerificationEmail(email, code);
-
-    $("#forgot-request-form").classList.add("hidden");
-    $("#forgot-reset-form").classList.remove("hidden");
-    const codeCtl = buildCodeInputs($("#forgot-code-inputs"));
-    codeCtl.focusFirst();
-    $("#forgot-resend-btn").disabled = true;
-    const timer = startCountdown($("#forgot-timer"), state.pendingReset.expiresAt - Date.now(), () => {
-      codeCtl.disable(true);
-      $("#forgot-reset-error").textContent = "Code expired. Tap “Resend code”.";
-      $("#forgot-resend-btn").disabled = false;
-    });
-    state.pendingReset._codeCtl = codeCtl;
-    state.pendingReset._timer = timer;
   });
 
-  $("#forgot-resend-btn").addEventListener("click", () => {
-    const p = state.pendingReset;
-    if (!p) return;
-    p.code = genCode();
-    p.attempts = 0;
-    p.expiresAt = Date.now() + 2 * 60 * 1000;
-    sendVerificationEmail(p.email, p.code);
-    p._timer.cancel();
-    p._codeCtl.disable(false);
-    p._codeCtl.clear();
-    $("#forgot-reset-error").textContent = "";
-    $("#forgot-resend-btn").disabled = true;
-    p._timer = startCountdown($("#forgot-timer"), p.expiresAt - Date.now(), () => {
-      p._codeCtl.disable(true);
-      $("#forgot-reset-error").textContent = "Code expired. Tap “Resend code”.";
-      $("#forgot-resend-btn").disabled = false;
-    });
-    toast("A new code has been sent.", "success");
+  $("#forgot-resend-btn").addEventListener("click", async () => {
+    if (!forgot) return;
+    try {
+      await api("/auth/forgot/request", { method: "POST", body: { id: forgot.id, email: forgot.email } });
+      sendVerificationEmail(forgot.email, genCode());
+      startForgotCode();
+      toast("A new code has been sent.", "success");
+    } catch (err) {
+      $("#forgot-reset-error").textContent = err.message;
+    }
   });
 
-  $("#forgot-reset-form").addEventListener("submit", (e) => {
+  $("#forgot-reset-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const p = state.pendingReset;
+    if (!forgot) return;
     const errEl = $("#forgot-reset-error");
-    if (!p) return;
-    const entered = p._codeCtl.value();
+    const code = forgot.codeCtl.value();
     const newPassword = $("#forgot-new-password").value;
-
-    if (Date.now() > p.expiresAt) { errEl.textContent = "Code expired. Tap “Resend code”."; return; }
-    if (entered.length < 6) { errEl.textContent = "Enter all 6 digits."; return; }
-    if (entered !== p.code) {
-      p.attempts++;
-      errEl.textContent = `Incorrect code. Please try again (attempt ${p.attempts}).`;
-      p._codeCtl.clear();
-      return;
-    }
+    if (code.length < 6) { errEl.textContent = "Enter all 6 digits."; return; }
     if (newPassword.length < 6) { errEl.textContent = "New password must be at least 6 characters."; return; }
 
-    state.users[p.id].password = newPassword;
-    p._timer.cancel();
-    state.pendingReset = null;
-    toast("Password updated. Please log in.", "success");
-    showScreen("screen-login");
+    const btn = e.submitter || $("#forgot-verify-btn");
+    setBusy(btn, true);
+    try {
+      await api("/auth/forgot/reset", { method: "POST", body: { id: forgot.id, code, new_password: newPassword } });
+      forgot.timer.cancel();
+      forgot = null;
+      $("#forgot-new-password").value = "";
+      toast("Password updated. Please log in.", "success");
+      showScreen("screen-login");
+    } catch (err) {
+      errEl.textContent = err.message;
+      forgot.codeCtl.clear();
+    } finally {
+      setBusy(btn, false);
+    }
   });
 
   /* =========================================================================
@@ -517,6 +542,23 @@
   });
   $("#close-profile-modal").addEventListener("click", () => $("#profile-modal").classList.add("hidden"));
 
+  let cp = null; // { codeCtl, timer }
+
+  function startChangePwCode() {
+    if (cp && cp.timer) cp.timer.cancel();
+    const codeCtl = buildCodeInputs($("#cp-code-inputs"));
+    codeCtl.focusFirst();
+    $("#cp-verify-error").textContent = "";
+    $("#cp-new-password").value = "";
+    $("#cp-resend-btn").disabled = true;
+    const timer = startCountdown($("#cp-timer"), CODE_TTL, () => {
+      codeCtl.disable(true);
+      $("#cp-verify-error").textContent = "Code expired. Tap “Resend code”.";
+      $("#cp-resend-btn").disabled = false;
+    });
+    cp = { codeCtl, timer };
+  }
+
   $("#open-change-password").addEventListener("click", () => {
     $("#profile-modal").classList.add("hidden");
     $("#cp-request-form").classList.remove("hidden");
@@ -526,73 +568,57 @@
   });
   $("#close-change-password").addEventListener("click", () => $("#change-password-modal").classList.add("hidden"));
 
-  $("#cp-request-form").addEventListener("submit", (e) => {
+  $("#cp-request-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const user = state.users[state.currentUserId];
-    const code = genCode();
-    state.pendingChangePw = { code, attempts: 0, expiresAt: Date.now() + 2 * 60 * 1000 };
-    sendVerificationEmail(user.email, code);
-
-    $("#cp-request-form").classList.add("hidden");
-    $("#cp-verify-form").classList.remove("hidden");
-    $("#cp-verify-error").textContent = "";
-    $("#cp-new-password").value = "";
-    const codeCtl = buildCodeInputs($("#cp-code-inputs"));
-    codeCtl.focusFirst();
-    $("#cp-resend-btn").disabled = true;
-    const timer = startCountdown($("#cp-timer"), state.pendingChangePw.expiresAt - Date.now(), () => {
-      codeCtl.disable(true);
-      $("#cp-verify-error").textContent = "Code expired. Tap “Resend code”.";
-      $("#cp-resend-btn").disabled = false;
-    });
-    state.pendingChangePw._codeCtl = codeCtl;
-    state.pendingChangePw._timer = timer;
-  });
-
-  $("#cp-resend-btn").addEventListener("click", () => {
-    const p = state.pendingChangePw;
-    if (!p) return;
-    const user = state.users[state.currentUserId];
-    p.code = genCode();
-    p.attempts = 0;
-    p.expiresAt = Date.now() + 2 * 60 * 1000;
-    sendVerificationEmail(user.email, p.code);
-    p._timer.cancel();
-    p._codeCtl.disable(false);
-    p._codeCtl.clear();
-    $("#cp-verify-error").textContent = "";
-    $("#cp-resend-btn").disabled = true;
-    p._timer = startCountdown($("#cp-timer"), p.expiresAt - Date.now(), () => {
-      p._codeCtl.disable(true);
-      $("#cp-verify-error").textContent = "Code expired. Tap “Resend code”.";
-      $("#cp-resend-btn").disabled = false;
-    });
-    toast("A new code has been sent.", "success");
-  });
-
-  $("#cp-verify-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const p = state.pendingChangePw;
-    const errEl = $("#cp-verify-error");
-    if (!p) return;
-    const entered = p._codeCtl.value();
-    const newPassword = $("#cp-new-password").value;
-
-    if (Date.now() > p.expiresAt) { errEl.textContent = "Code expired. Tap “Resend code”."; return; }
-    if (entered.length < 6) { errEl.textContent = "Enter all 6 digits."; return; }
-    if (entered !== p.code) {
-      p.attempts++;
-      errEl.textContent = `Incorrect code. Please try again (attempt ${p.attempts}).`;
-      p._codeCtl.clear();
-      return;
+    const btn = e.submitter || $("#cp-request-form button[type=submit]");
+    setBusy(btn, true);
+    try {
+      await api("/auth/change-password/request", { method: "POST" });
+      sendVerificationEmail(state.users[state.currentUserId].email, genCode());
+      $("#cp-request-form").classList.add("hidden");
+      $("#cp-verify-form").classList.remove("hidden");
+      startChangePwCode();
+    } catch (err) {
+      $("#cp-request-error").textContent = err.message;
+    } finally {
+      setBusy(btn, false);
     }
+  });
+
+  $("#cp-resend-btn").addEventListener("click", async () => {
+    try {
+      await api("/auth/change-password/request", { method: "POST" });
+      sendVerificationEmail(state.users[state.currentUserId].email, genCode());
+      startChangePwCode();
+      toast("A new code has been sent.", "success");
+    } catch (err) {
+      $("#cp-verify-error").textContent = err.message;
+    }
+  });
+
+  $("#cp-verify-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!cp) return;
+    const errEl = $("#cp-verify-error");
+    const code = cp.codeCtl.value();
+    const newPassword = $("#cp-new-password").value;
+    if (code.length < 6) { errEl.textContent = "Enter all 6 digits."; return; }
     if (newPassword.length < 6) { errEl.textContent = "New password must be at least 6 characters."; return; }
 
-    state.users[state.currentUserId].password = newPassword;
-    p._timer.cancel();
-    state.pendingChangePw = null;
-    $("#change-password-modal").classList.add("hidden");
-    toast("Password updated.", "success");
+    const btn = e.submitter || $("#cp-verify-form button[type=submit]");
+    setBusy(btn, true);
+    try {
+      await api("/auth/change-password/confirm", { method: "POST", body: { code, new_password: newPassword } });
+      cp.timer.cancel();
+      cp = null;
+      $("#change-password-modal").classList.add("hidden");
+      toast("Password updated.", "success");
+    } catch (err) {
+      errEl.textContent = err.message;
+      cp.codeCtl.clear();
+    } finally {
+      setBusy(btn, false);
+    }
   });
 
   /* =========================================================================
@@ -1003,5 +1029,15 @@
   /* =========================================================================
      Init
      ========================================================================= */
-  showScreen("screen-login");
+  // Restore a previous session, if any.
+  (async () => {
+    if (!token) return showScreen("screen-login");
+    try {
+      const me = remember(await api("/users/me"));
+      state.currentUserId = me.id;
+      await logIn();
+    } catch {
+      endSession();
+    }
+  })();
 })();
