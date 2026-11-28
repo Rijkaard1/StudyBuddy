@@ -1,0 +1,139 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from . import models, schemas, security
+from .database import get_db
+from .deps import get_current_user, user_out
+
+router = APIRouter()
+
+
+def _check_code(code: str):
+    if code != security.DEMO_CODE:
+        raise HTTPException(400, "Incorrect code. Please try again.")
+
+
+def _token_response(user: models.User, db: Session):
+    user.last_active_at = models.utcnow()
+    db.commit()
+    return {"access_token": security.create_token(user.id), "user": user_out(user)}
+
+
+# ------------------------------- Auth -------------------------------
+
+@router.post("/auth/signup")
+def signup(p: schemas.SignupIn, db: Session = Depends(get_db)):
+    existing = db.get(models.User, p.id)
+    if existing and existing.is_verified:
+        raise HTTPException(400, "An account with this Student ID already exists.")
+    email_owner = db.query(models.User).filter(models.User.email == p.email).first()
+    if email_owner and email_owner.id != p.id:
+        raise HTTPException(400, "An account with this email already exists.")
+
+    # An unverified signup can be retried: it simply overwrites the pending row.
+    user = existing or models.User(id=p.id)
+    user.name, user.email = p.name, p.email
+    user.password_hash = security.hash_password(p.password)
+    user.is_verified = False
+    db.add(user)
+    db.commit()
+    return {"message": f"Verification code sent to {p.email}"}
+
+
+@router.post("/auth/resend")
+def resend(p: schemas.IdIn, db: Session = Depends(get_db)):
+    user = db.get(models.User, p.id)
+    if not user:
+        raise HTTPException(404, "Account not found.")
+    return {"message": f"A new code was sent to {user.email}"}
+
+
+@router.post("/auth/verify")
+def verify(p: schemas.VerifyIn, db: Session = Depends(get_db)):
+    user = db.get(models.User, p.id)
+    if not user:
+        raise HTTPException(404, "Account not found.")
+    _check_code(p.code)
+    user.is_verified = True
+    return _token_response(user, db)
+
+
+@router.post("/auth/login")
+def login(p: schemas.LoginIn, db: Session = Depends(get_db)):
+    user = db.get(models.User, p.id.strip())
+    if not user or not security.verify_password(p.password, user.password_hash):
+        raise HTTPException(401, "Incorrect Student ID or password.")
+    if not user.is_verified:
+        raise HTTPException(403, "This account has not been verified yet. Please sign up again.")
+    return _token_response(user, db)
+
+
+@router.post("/auth/forgot/request")
+def forgot_request(p: schemas.ForgotRequestIn, db: Session = Depends(get_db)):
+    user = db.get(models.User, p.id.strip())
+    if not user or user.email.lower() != p.email.strip().lower():
+        raise HTTPException(404, "We couldn't match that Student ID with that email.")
+    return {"message": f"Verification code sent to {user.email}"}
+
+
+@router.post("/auth/forgot/reset")
+def forgot_reset(p: schemas.ForgotResetIn, db: Session = Depends(get_db)):
+    user = db.get(models.User, p.id)
+    if not user:
+        raise HTTPException(404, "Account not found.")
+    _check_code(p.code)
+    user.password_hash = security.hash_password(p.new_password)
+    db.commit()
+    return {"message": "Password updated."}
+
+
+@router.post("/auth/change-password/request")
+def change_password_request(user: models.User = Depends(get_current_user)):
+    return {"message": f"Verification code sent to {user.email}"}
+
+
+@router.post("/auth/change-password/confirm")
+def change_password_confirm(
+    p: schemas.ChangePasswordIn,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _check_code(p.code)
+    user.password_hash = security.hash_password(p.new_password)
+    db.commit()
+    return {"message": "Password updated."}
+
+
+# ------------------------------- Users -------------------------------
+
+@router.get("/users/me")
+def me(user: models.User = Depends(get_current_user)):
+    return user_out(user)
+
+
+@router.put("/users/me/profile")
+def update_profile(
+    p: schemas.ProfileIn,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user.gender = p.gender.strip()
+    user.major = p.major.strip()
+    user.free_days = ",".join(d.strip() for d in p.freeDays if d.strip())
+    user.class_days = ",".join(d.strip() for d in p.classDays if d.strip())
+    if p.avatar:
+        user.avatar = p.avatar
+    db.commit()
+    return user_out(user)
+
+
+@router.get("/users")
+def list_users(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    rows = (
+        db.query(models.User)
+        .filter(models.User.id != user.id, models.User.is_verified == True)  # noqa: E712
+        .order_by(models.User.name)
+        .all()
+    )
+    # Never expose other students' emails.
+    return [{**user_out(u), "email": ""} for u in rows]
