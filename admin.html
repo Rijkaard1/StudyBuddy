@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>StudyBuddy Admin</title>
+<link rel="icon" type="image/svg+xml" href="logo/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="admin.css">
+</head>
+<body>
+
+<div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+<!-- ============ ADMIN LOGIN ============ -->
+<section id="admin-login" class="screen active">
+  <div class="auth-shell single">
+    <div class="auth-card">
+      <div class="verify-icon"><img src="logo/logo-icon.svg" alt="" style="width:38px"></div>
+      <h2 class="card-title">Admin sign in</h2>
+      <p class="muted-text">Authorized staff only.</p>
+      <form id="admin-login-form" class="stack" novalidate>
+        <label class="field">
+          <span>Admin ID</span>
+          <input id="admin-id" type="text" autocomplete="username" required>
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input id="admin-password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="admin-login-error" class="error-text" role="alert"></p>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- ============ DASHBOARD ============ -->
+<section id="admin-dashboard" class="screen">
+  <header class="topbar">
+    <div class="topbar-brand"><img src="logo/logo-icon.svg" alt="" class="topbar-logo"><span>Study<strong>Buddy</strong> <em class="admin-tag">Admin</em></span></div>
+    <nav class="topbar-actions">
+      <span id="updated-at" class="muted-small"></span>
+      <button id="refresh-btn" class="btn btn-outline btn-small">Refresh</button>
+      <button id="admin-logout" class="link-btn">Log out</button>
+    </nav>
+  </header>
+
+  <main class="admin-main">
+    <div class="stat-grid">
+      <div class="stat"><span class="stat-label">Total users</span><strong id="stat-total">–</strong></div>
+      <div class="stat"><span class="stat-label"><i class="dot dot-on"></i> Active now</span><strong id="stat-online">–</strong></div>
+      <div class="stat"><span class="stat-label">Suspended</span><strong id="stat-suspended">–</strong></div>
+      <div class="stat"><span class="stat-label">Terminated</span><strong id="stat-terminated">–</strong></div>
+    </div>
+
+    <div class="admin-toolbar">
+      <input id="user-search" type="search" placeholder="Search name, ID, email or major…">
+      <select id="status-filter">
+        <option value="">All statuses</option>
+        <option value="active">Active accounts</option>
+        <option value="online">Online now</option>
+        <option value="suspended">Suspended</option>
+        <option value="terminated">Terminated</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table class="user-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Email</th>
+            <th>Status</th>
+            <th>Last active</th>
+            <th>Joined</th>
+            <th class="col-actions">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="user-rows"></tbody>
+      </table>
+      <div id="empty-state" class="empty-state hidden">No users match.</div>
+    </div>
+  </main>
+</section>
+
+<!-- ============ SUSPEND MODAL ============ -->
+<div id="suspend-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">✕</button>
+    <h3 class="card-title">Suspend user</h3>
+    <p id="suspend-target" class="muted-text"></p>
+    <p class="muted-text" style="margin-bottom:10px">They won't be able to log in during the suspension.</p>
+    <div id="duration-options" class="duration-options">
+      <button type="button" class="day-chip selected" data-days="1">1 day</button>
+      <button type="button" class="day-chip" data-days="7">7 days</button>
+      <button type="button" class="day-chip" data-days="30">30 days</button>
+      <button type="button" class="day-chip" data-days="">Until lifted</button>
+    </div>
+    <button id="confirm-suspend" class="btn btn-primary btn-block" style="margin-top:20px">Suspend</button>
+  </div>
+</div>
+
+<!-- ============ TERMINATE MODAL ============ -->
+<div id="terminate-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">✕</button>
+    <h3 class="card-title">Terminate account</h3>
+    <p id="terminate-target" class="muted-text"></p>
+    <p class="muted-text">The user will be permanently blocked from logging in. You can still reactivate them later from this page.</p>
+    <button id="confirm-terminate" class="btn btn-danger btn-block">Terminate account</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

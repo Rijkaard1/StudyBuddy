@@ -182,7 +182,8 @@
     if (!res.ok) {
       if (res.status === 401 && token && !path.startsWith("/auth/login")) {
         endSession();
-        throw new Error("Your session expired. Please log in again.");
+        // Shows e.g. "This account is suspended until …" when an admin acted.
+        throw new Error(data.detail || "Your session expired. Please log in again.");
       }
       let msg = data.detail || "Something went wrong.";
       if (Array.isArray(msg)) msg = msg.map((e) => e.msg.replace(/^Value error, /, "")).join(" ");
@@ -234,7 +235,11 @@
     errEl.textContent = "";
     setBusy(btn, true);
     try {
-      saveSession(await api("/auth/login", { method: "POST", body: { id, password } }));
+      const session = await api("/auth/login", { method: "POST", body: { id, password } });
+      if (session.user.role === "admin") {
+        throw new Error("Admin accounts sign in on the admin page (admin.html).");
+      }
+      saveSession(session);
       await logIn();
     } catch (err) {
       errEl.textContent = err.message;

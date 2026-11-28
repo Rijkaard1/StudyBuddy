@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from . import models, schemas, security
 from .database import get_db
-from .deps import get_current_user, user_out
+from .deps import account_block_reason, get_current_user, user_out
 
 router = APIRouter()
 
@@ -65,6 +65,9 @@ def login(p: schemas.LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(401, "Incorrect Student ID or password.")
     if not user.is_verified:
         raise HTTPException(403, "This account has not been verified yet. Please sign up again.")
+    reason = account_block_reason(user, db)
+    if reason:
+        raise HTTPException(403, reason)
     return _token_response(user, db)
 
 
@@ -131,7 +134,12 @@ def update_profile(
 def list_users(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     rows = (
         db.query(models.User)
-        .filter(models.User.id != user.id, models.User.is_verified == True)  # noqa: E712
+        .filter(
+            models.User.id != user.id,
+            models.User.is_verified == True,  # noqa: E712
+            models.User.role == "student",
+            models.User.status == "active",
+        )
         .order_by(models.User.name)
         .all()
     )
