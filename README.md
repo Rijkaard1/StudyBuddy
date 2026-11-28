@@ -13,6 +13,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 
 **Students**
 - Sign up with email verification, login, forgot password, and change password
+- Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
 - Profile setup: gender, major, free days, class days, photo
 - Search classmates by name or major, and filter by major and free day
 - Add friends and chat: text, emoji, stickers, and voice messages (up to about 30 seconds)
@@ -39,11 +40,12 @@ backend/                          FastAPI backend
   app/main.py                     App setup, demo data, admin account creation
   app/routes.py                   Signup, login, password, profile, user list
   app/chat.py, moderation.py      Friends, messages, polling, chat moderation
+  app/codes.py, emailer.py        Verification codes and sending them by email
   app/admin.py                    Admin endpoints
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -75,7 +77,7 @@ $env:ADMIN_ID = "your-admin-id"
 $env:ADMIN_PASSWORD = "a-strong-password"
 ```
 
-**Verification code:** every verification step accepts the fixed code `555555`, since no email service exists yet.
+**Verification code:** with no email settings and a local SQLite database, the backend skips email and accepts the fixed code `555555` (the site shows a hint). This fallback is disabled automatically when a PostgreSQL database is used, so a misconfigured production server can never accept it.
 
 ## Tests
 
@@ -86,6 +88,7 @@ cd backend
 venv\Scripts\python test_api.py        # accounts, login, profile, passwords
 venv\Scripts\python test_admin.py http://127.0.0.1:8001   # admin features, needs ADMIN_ID=admintest and ADMIN_PASSWORD=testpass123
 venv\Scripts\python test_chat.py http://127.0.0.1:8002    # friends and chat, same admin variables
+venv\Scripts\python test_email.py   # email codes against a fake Brevo server (see the header of the file for the server settings)
 ```
 
 ## Deployment
@@ -103,7 +106,9 @@ venv\Scripts\python test_chat.py http://127.0.0.1:8002    # friends and chat, sa
 | `CORS_ORIGINS` | Allowed website origin, `https://rijkaard1.github.io` |
 | `ADMIN_ID` | Student ID of the admin account |
 | `ADMIN_PASSWORD` | Admin password (changing it and redeploying changes the password) |
-| `DEMO_CODE` | Optional, defaults to `555555` |
+| `BREVO_API_KEY` | API key from Brevo, used to send verification emails |
+| `MAIL_FROM` | Sender address verified in Brevo |
+| `MAIL_FROM_NAME` | Sender name, defaults to `StudyBuddy` |
 
 4. Put the service address in `config.js`.
 
@@ -116,7 +121,8 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 - Chat uses polling (every 3 seconds), not real-time WebSockets, so messages can take a few seconds to appear.
 - Voice messages are stored in the database and limited to about 30 seconds.
 - Anyone can start a chat with anyone: adding a friend is instant, with no request and accept step.
-- No email service: verification uses the fixed code `555555`.
+- Emails are sent from a single verified address (no custom domain), so some may land in spam. A custom domain with SPF/DKIM would improve delivery.
+- If Brevo is down or the settings are missing, signup and password resets fail with an error instead of falling back.
 - Image moderation is a placeholder that always passes.
 - Stickers replace real GIF search; add a Giphy key in `app.js` to enable it.
 - Profile photos are stored in the database as small images (under 400 KB).
@@ -125,5 +131,5 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 ## Next steps
 
 - Real-time chat over WebSockets, unread counts, and friend requests
-- Send real verification emails and remove the fixed code
+- Send emails from a custom domain for better delivery
 - Limit repeated login attempts

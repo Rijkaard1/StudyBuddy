@@ -65,3 +65,17 @@ class ChatPenalty(Base):
     user_id = Column(String(32), primary_key=True)
     violations = Column(Integer, default=0, nullable=False)
     suspended_until = Column(DateTime, nullable=True)
+
+
+class VerificationCode(Base):
+    """One-time email codes. Only a keyed hash of the code is stored."""
+    __tablename__ = "verification_codes"
+
+    id = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    user_id = Column(String(32), nullable=False, index=True)
+    purpose = Column(String(20), nullable=False)        # signup | reset | change
+    code_hash = Column(String(64), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, default=0, nullable=False)
+    used = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
