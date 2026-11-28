@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StudyBuddy — Find your study partner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+<div id="app">
+
+  <!-- ============ LOGIN SCREEN ============ -->
+  <section id="screen-login" class="screen active">
+    <div class="auth-shell">
+      <div class="brand-panel">
+        <div class="brand-mark" id="brand-mark">SB</div>
+        <h1 class="brand-title">WELCOME TO STUDYBUDDY</h1>
+        <p class="brand-sub">Find the right classmate to study with at Kasem Bundit University — by course, by schedule, by you.</p>
+      </div>
+
+      <div class="auth-card">
+        <div class="tab-row">
+          <button class="tab-btn active" data-tab="login">Login</button>
+          <button class="tab-btn" data-tab="signup-info">Sign Up</button>
+        </div>
+
+        <form id="login-form" class="stack" novalidate>
+          <label class="field">
+            <span>Student ID</span>
+            <input id="login-id" type="text" placeholder="e.g. 6512345678" required autocomplete="username">
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="login-password" type="password" placeholder="Your password" required autocomplete="current-password">
+          </label>
+          <p id="login-error" class="error-text" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Login</button>
+        </form>
+
+        <div class="auth-links">
+          <button class="link-btn" id="go-signup">Create an account</button>
+          <span class="dot">·</span>
+          <button class="link-btn" id="go-forgot">Forgot password?</button>
+          <span class="dot">·</span>
+          <button class="link-btn" id="go-contact">Contact</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ SIGN UP SCREEN ============ -->
+  <section id="screen-signup" class="screen">
+    <div class="auth-shell">
+      <div class="brand-panel">
+        <div class="brand-mark">SB</div>
+        <h1 class="brand-title small">CREATE YOUR ACCOUNT</h1>
+        <p class="brand-sub">Join with your university details. We'll send a verification code to your email before you can log in.</p>
+      </div>
+
+      <div class="auth-card">
+        <form id="signup-form" class="stack" novalidate>
+          <label class="field">
+            <span>Student ID</span>
+            <input id="signup-id" type="text" placeholder="e.g. 6512345678" required>
+          </label>
+          <label class="field">
+            <span>Name</span>
+            <input id="signup-name" type="text" placeholder="Full name" required>
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input id="signup-email" type="email" placeholder="you@kbu.ac.th" required>
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input id="signup-password" type="password" placeholder="At least 6 characters" required minlength="6">
+          </label>
+          <p id="signup-error" class="error-text" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Send verification code</button>
+        </form>
+        <div class="auth-links">
+          <button class="link-btn back-btn" data-target="screen-login">← Back to login</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ VERIFY CODE SCREEN ============ -->
+  <section id="screen-verify" class="screen">
+    <div class="auth-shell single">
+      <div class="auth-card">
+        <div class="verify-icon">✉️</div>
+        <h2 class="card-title">Check your email</h2>
+        <p id="verify-info" class="muted-text"></p>
+
+        <div class="code-inputs" id="code-inputs"></div>
+
+        <p class="timer-row">
+          Code expires in <span id="verify-timer">02:00</span>
+        </p>
+        <p id="verify-error" class="error-text" role="alert"></p>
+
+        <button id="verify-btn" class="btn btn-primary btn-block">Verify &amp; continue</button>
+        <button id="resend-btn" class="btn btn-outline btn-block" disabled>Resend code</button>
+        <div class="auth-links">
+          <button class="link-btn back-btn" data-target="screen-login">Cancel and go back</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PROFILE SETUP SCREEN ============ -->
+  <section id="screen-profile-setup" class="screen">
+    <div class="auth-shell single">
+      <div class="auth-card wide">
+        <h2 class="card-title">Set up your profile</h2>
+        <p class="muted-text">This helps other students find you as a study match.</p>
+
+        <form id="profile-setup-form" class="stack" novalidate>
+          <div class="avatar-picker">
+            <img id="avatar-preview" class="avatar-preview" src="" alt="">
+            <div id="avatar-placeholder" class="avatar-placeholder">＋</div>
+            <label class="btn btn-outline btn-small" for="avatar-input">Upload photo</label>
+            <input id="avatar-input" type="file" accept="image/*" hidden>
+          </div>
+
+          <div class="field-grid">
+            <label class="field">
+              <span>Gender</span>
+              <select id="setup-gender" required>
+                <option value="" disabled selected>Select gender</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Major</span>
+              <input id="setup-major" type="text" placeholder="e.g. Business Administration" required>
+            </label>
+          </div>
+
+          <fieldset class="field-group">
+            <legend>Days you're free to study</legend>
+            <div class="day-picker" id="free-days"></div>
+          </fieldset>
+
+          <fieldset class="field-group">
+            <legend>Days you have class</legend>
+            <div class="day-picker" id="class-days"></div>
+          </fieldset>
+
+          <button type="submit" class="btn btn-primary btn-block">Finish setup</button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FORGOT PASSWORD SCREEN ============ -->
+  <section id="screen-forgot" class="screen">
+    <div class="auth-shell single">
+      <div class="auth-card">
+        <h2 class="card-title">Reset your password</h2>
+        <p class="muted-text">Confirm your Student ID and email — we'll send a verification code.</p>
+
+        <form id="forgot-request-form" class="stack" novalidate>
+          <label class="field">
+            <span>Student ID</span>
+            <input id="forgot-id" type="text" required>
+          </label>
+          <label class="field">
+            <span>Email</span>
+            <input id="forgot-email" type="email" required>
+          </label>
+          <p id="forgot-error" class="error-text" role="alert"></p>
+          <button type="submit" class="btn btn-primary btn-block">Send verification code</button>
+        </form>
+
+        <form id="forgot-reset-form" class="stack hidden" novalidate>
+          <div class="code-inputs" id="forgot-code-inputs"></div>
+          <p class="timer-row">Code expires in <span id="forgot-timer">02:00</span></p>
+          <label class="field">
+            <span>New password</span>
+            <input id="forgot-new-password" type="password" placeholder="At least 6 characters" minlength="6" required>
+          </label>
+          <p id="forgot-reset-error" class="error-text" role="alert"></p>
+          <button id="forgot-verify-btn" type="submit" class="btn btn-primary btn-block">Set new password</button>
+          <button id="forgot-resend-btn" type="button" class="btn btn-outline btn-block" disabled>Resend code</button>
+        </form>
+
+        <div class="auth-links">
+          <button class="link-btn back-btn" data-target="screen-login">← Back to login</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ MAIN / SEARCH SCREEN ============ -->
+  <section id="screen-main" class="screen">
+    <header class="topbar">
+      <button id="profile-icon-btn" class="profile-chip" title="View your profile">
+        <img id="topbar-avatar" class="topbar-avatar" src="" alt="">
+        <span id="topbar-name">You</span>
+      </button>
+      <div class="topbar-brand">Study<strong>Buddy</strong></div>
+      <nav class="topbar-actions">
+        <button id="open-chat-btn" class="icon-btn" title="Messages">💬</button>
+        <button id="logout-btn" class="link-btn">Log out</button>
+      </nav>
+    </header>
+
+    <div class="search-hero">
+      <h2>Find your study partner</h2>
+      <p class="muted-text">Search classmates by name, or filter by major and free time.</p>
+      <div class="search-bar">
+        <input id="search-input" type="text" placeholder="Search by name, major, or keyword…">
+        <button id="search-btn" class="btn btn-primary">Search</button>
+      </div>
+      <div class="filters">
+        <select id="filter-major">
+          <option value="">All majors</option>
+        </select>
+        <select id="filter-freetime">
+          <option value="">Any free day</option>
+        </select>
+        <input id="filter-extra" type="text" placeholder="Additional info (optional), e.g. 'library'">
+      </div>
+    </div>
+
+    <div id="results-grid" class="results-grid"></div>
+  </section>
+
+  <!-- ============ CHAT SCREEN ============ -->
+  <section id="screen-chat" class="screen">
+    <div class="chat-layout">
+      <aside class="friends-panel">
+        <div class="friends-panel-header">
+          <button id="chat-back-btn" class="icon-btn" title="Back to search">←</button>
+          <span>Your chats</span>
+        </div>
+        <div id="friends-list" class="friends-list"></div>
+      </aside>
+
+      <div class="chat-window">
+        <header class="chat-header">
+          <img id="chat-partner-avatar" class="chat-avatar" src="" alt="">
+          <div>
+            <div id="chat-partner-name" class="chat-partner-name">Select a chat</div>
+            <div id="chat-partner-status" class="chat-partner-status"></div>
+          </div>
+        </header>
+
+        <div id="chat-empty" class="chat-empty">Pick a friend on the left to start chatting 👋</div>
+
+        <div id="chat-body" class="chat-body hidden">
+          <div id="chat-messages" class="chat-messages"></div>
+
+          <div id="suspension-banner" class="suspension-banner hidden"></div>
+
+          <div id="picker-row" class="picker-row hidden">
+            <div id="emoji-picker" class="picker hidden"></div>
+            <div id="gif-picker" class="picker hidden"></div>
+          </div>
+
+          <div class="chat-input-row">
+            <button id="emoji-btn" class="icon-btn" title="Emoji">😊</button>
+            <button id="gif-btn" class="icon-btn" title="GIF">GIF</button>
+            <button id="voice-btn" class="icon-btn" title="Record voice message">🎤</button>
+            <input id="chat-input" type="text" placeholder="Type a message…" autocomplete="off">
+            <button id="send-btn" class="btn btn-primary btn-small">Send</button>
+          </div>
+          <div id="recording-indicator" class="recording-indicator hidden">● Recording… <button id="stop-recording-btn" class="link-btn">Stop &amp; send</button> <button id="cancel-recording-btn" class="link-btn">Cancel</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<!-- ============ PROFILE STATUS MODAL ============ -->
+<div id="profile-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" id="close-profile-modal" aria-label="Close">✕</button>
+    <div class="profile-modal-header">
+      <img id="modal-avatar" class="modal-avatar" src="" alt="">
+      <h3 id="modal-name"></h3>
+      <p id="modal-id" class="muted-text"></p>
+    </div>
+    <dl class="profile-details">
+      <div><dt>Major</dt><dd id="modal-major"></dd></div>
+      <div><dt>Gender</dt><dd id="modal-gender"></dd></div>
+      <div><dt>Free days</dt><dd id="modal-free"></dd></div>
+      <div><dt>Class days</dt><dd id="modal-class"></dd></div>
+    </dl>
+    <button id="open-change-password" class="btn btn-outline btn-block">Change password</button>
+  </div>
+</div>
+
+<!-- ============ CHANGE PASSWORD MODAL ============ -->
+<div id="change-password-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" id="close-change-password" aria-label="Close">✕</button>
+    <h3 class="card-title">Change password</h3>
+    <p class="muted-text">We'll email a verification code to confirm it's you.</p>
+    <form id="cp-request-form" class="stack" novalidate>
+      <p id="cp-request-error" class="error-text" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-block">Send verification code</button>
+    </form>
+    <form id="cp-verify-form" class="stack hidden" novalidate>
+      <div class="code-inputs" id="cp-code-inputs"></div>
+      <p class="timer-row">Code expires in <span id="cp-timer">02:00</span></p>
+      <label class="field">
+        <span>New password</span>
+        <input id="cp-new-password" type="password" minlength="6" placeholder="At least 6 characters" required>
+      </label>
+      <p id="cp-verify-error" class="error-text" role="alert"></p>
+      <button type="submit" class="btn btn-primary btn-block">Update password</button>
+      <button id="cp-resend-btn" type="button" class="btn btn-outline btn-block" disabled>Resend code</button>
+    </form>
+  </div>
+</div>
+
+<!-- ============ CONTACT MODAL ============ -->
+<div id="contact-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" id="close-contact-modal" aria-label="Close">✕</button>
+    <h3 class="card-title">Contact us</h3>
+    <p class="muted-text">Have a question or found a bug? Reach out any time.</p>
+    <dl class="profile-details">
+      <div><dt>Email</dt><dd>support@studybuddy-kbu.app</dd></div>
+      <div><dt>Line</dt><dd>@studybuddykbu</dd></div>
+      <div><dt>Office</dt><dd>Student Affairs Building, KBU</dd></div>
+    </dl>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
