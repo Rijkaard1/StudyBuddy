@@ -2,56 +2,122 @@
 
 Find the right classmate to study with at Kasem Bundit University, by major, free days, or name.
 
-**Live demo:** https://rijkaard1.github.io/StudyBuddy/
+**Live site:** https://rijkaard1.github.io/StudyBuddy/
+**Admin page:** https://rijkaard1.github.io/StudyBuddy/admin.html (admins only)
 
-> This is a **front-end prototype** with no backend. All data lives in memory and resets when the page reloads.
+The frontend is a static site on GitHub Pages. User accounts are stored by a FastAPI backend on Render, which uses a PostgreSQL database.
+
+> The free Render tier sleeps after about 15 minutes of no use, so the first request after a quiet period can take 30 to 60 seconds.
 
 ## Features
 
-- Sign up with email verification, login, and forgot password
+**Students**
+- Sign up with email verification, login, forgot password, and change password
 - Profile setup: gender, major, free days, class days, photo
 - Search classmates by name or major, and filter by major and free day
 - Add friends and chat: text, emoji, stickers, and voice messages
 - Basic chat moderation: a banned-word filter with a 30-minute suspension after 3 violations
-- Change password from the profile menu
-- Responsive layout with an indigo and violet theme
 
-## Try it
-
-Open the live demo, or open `index.html` in a browser. No build step or server is needed.
-
-**Demo accounts** (password `demo123`):
-
-| Student ID | Name |
-|---|---|
-| 6511000001 | Ploy Sirisak |
-| 6511000002 | Nat Anuwat |
-| 6511000003 | Mint Chayapa |
-| 6511000004 | Book Teerapat |
-| 6511000005 | Fah Warisara |
-| 6511000006 | Kong Pasin |
-
-**Verification code:** every verification step uses the fixed code `555555`, since no email is actually sent.
+**Admin**
+- See every user with their status, email, join date, and last active time
+- See who is online now (active in the last 5 minutes)
+- Suspend a user for 1, 7, or 30 days, or until lifted
+- Terminate a user, and reactivate suspended or terminated users
+- Search users and filter by status
+- Suspended and terminated users cannot log in, and are blocked on their next action if already logged in
 
 ## Project structure
 
 ```
-index.html   Page markup and all screens
-style.css    Design system and styles
-app.js       App logic: auth, search, chat, moderation
-logo/        Logo, white logo, and favicon (SVG)
+index.html, style.css, app.js     Student app
+admin.html, admin.css, admin.js   Admin dashboard
+config.js                         Backend URL (local or Render)
+logo/                             Logo and favicon (SVG)
+backend/                          FastAPI backend
+  app/main.py                     App setup, demo data, admin account creation
+  app/routes.py                   Signup, login, password, profile, user list
+  app/admin.py                    Admin endpoints
+  app/deps.py                     Login checks, suspension rules, admin guard
+  app/models.py, schemas.py       Database table and request validation
+  app/database.py, security.py    Database connection, password hashing, tokens
+  test_api.py, test_admin.py      Smoke tests
+render.yaml                       Render deployment settings
 ```
+
+## Run it locally
+
+Requires Python 3.12 or newer.
+
+```powershell
+cd backend
+python -m venv venv
+venv\Scripts\python -m pip install -r requirements.txt
+venv\Scripts\python -m uvicorn app.main:app --port 8000
+```
+
+Then serve the site from the project root, in a second terminal, and open http://localhost:5500:
+
+```powershell
+python -m http.server 5500
+```
+
+`config.js` points to `http://127.0.0.1:8000` when the site is opened from `localhost`.
+
+Locally the database is a SQLite file (`backend/studybuddy.db`). The first start adds six demo students (IDs `6511000001` to `6511000006`, password `demo123`).
+
+To create an admin locally, set the two variables before starting the server:
+
+```powershell
+$env:ADMIN_ID = "your-admin-id"
+$env:ADMIN_PASSWORD = "a-strong-password"
+```
+
+**Verification code:** every verification step accepts the fixed code `555555`, since no email service exists yet.
+
+## Tests
+
+With a server running on a throwaway database:
+
+```powershell
+cd backend
+venv\Scripts\python test_api.py        # accounts, login, profile, passwords
+venv\Scripts\python test_admin.py http://127.0.0.1:8001   # admin features, needs ADMIN_ID=admintest and ADMIN_PASSWORD=testpass123
+```
+
+## Deployment
+
+**Backend (Render + a free hosted PostgreSQL such as Neon)**
+
+1. Create a PostgreSQL database and copy its connection string.
+2. In Render, create a **Blueprint** from this repo. It reads `render.yaml`.
+3. Set these environment variables on the service:
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `SECRET_KEY` | Signs login tokens (Render generates it) |
+| `CORS_ORIGINS` | Allowed website origin, `https://rijkaard1.github.io` |
+| `ADMIN_ID` | Student ID of the admin account |
+| `ADMIN_PASSWORD` | Admin password (changing it and redeploying changes the password) |
+| `DEMO_CODE` | Optional, defaults to `555555` |
+
+4. Put the service address in `config.js`.
+
+The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put these values in the code or in the repo.
+
+**Frontend:** push to `main`. GitHub Pages publishes the root folder.
 
 ## Limitations
 
-- No real backend, database, or email service
-- Passwords are stored in plain text in memory (demo only)
-- Image moderation is a placeholder that always passes
-- Stickers replace real GIF search; add a Giphy key in `app.js` to enable it
-- Voice messages exist only for the current session
+- Chat messages and friendships are not stored yet. They live in memory and reset on page reload.
+- No email service: verification uses the fixed code `555555`.
+- Image moderation is a placeholder that always passes.
+- Stickers replace real GIF search; add a Giphy key in `app.js` to enable it.
+- Profile photos are stored in the database as small images (under 400 KB).
+- The admin sign-in form is on a public page. It is hidden from search engines but not secret, so use a strong admin password.
 
 ## Next steps
 
-- Add a backend (for example FastAPI or Node) with hashed passwords
-- Send real verification emails and replace the fixed `555555` code
-- Persist users and messages, and add real-time chat over WebSocket
+- Store chat messages and friendships in the database, with real-time delivery
+- Send real verification emails and remove the fixed code
+- Limit repeated login attempts
