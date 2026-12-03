@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from . import codes, models, schemas, security, throttle
+from . import account, codes, models, schemas, security, throttle
 from .netutil import client_ip
 from .database import get_db
 from .deps import account_block_reason, get_current_user, user_out
@@ -17,8 +17,13 @@ def _token_response(user: models.User, db: Session):
 
 # ------------------------------- Auth -------------------------------
 
+PRIVACY_VERSION = "2026-12"      # bump when privacy.html changes in a way people should re-accept
+
+
 @router.post("/auth/signup")
 def signup(p: schemas.SignupIn, db: Session = Depends(get_db)):
+    if not p.acceptedPrivacy:
+        raise HTTPException(422, "Please read and accept the privacy notice to create an account.")
     existing = db.get(models.User, p.id)
     if existing and existing.is_verified:
         raise HTTPException(400, "An account with this Student ID already exists.")
@@ -32,6 +37,9 @@ def signup(p: schemas.SignupIn, db: Session = Depends(get_db)):
     user.password_hash = security.hash_password(p.password)
     user.is_verified = False
     db.add(user)
+    consent = db.get(models.Consent, p.id) or models.Consent(user_id=p.id)
+    consent.version, consent.accepted_at = PRIVACY_VERSION, models.utcnow()
+    db.add(consent)
     db.commit()
     extra = codes.issue(db, user, "signup")
     return {"message": f"Verification code sent to {p.email}", **extra}
@@ -175,3 +183,31 @@ def list_users(user: models.User = Depends(get_current_user), db: Session = Depe
     )
     # Never expose other students' emails.
     return [{**user_out(u), "email": ""} for u in rows]
+
+
+@router.post("/users/me/delete")
+def delete_my_account(
+    p: schemas.DeleteAccountIn,
+    request: Request,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Permanently delete the logged-in student's account (password required)."""
+    if user.role != "student":
+        raise HTTPException(403, "This account can't be deleted here.")
+    ip = client_ip(request)
+
+    # The password check shares the login limits, so this can't be used to guess passwords.
+    wait = throttle.seconds_locked(db, user.id, ip)
+    if wait:
+        raise HTTPException(429, {"message": f"Too many attempts. Try again in {_fmt_wait(wait)}.", "retryAfter": wait})
+    if not security.verify_password(p.password, user.password_hash):
+        res = throttle.register_failure(db, user.id, ip)
+        if res["locked"]:
+            raise HTTPException(429, {"message": f"Too many attempts. Try again in {_fmt_wait(res['locked'])}.",
+                                      "retryAfter": res["locked"]})
+        left = res["attemptsLeft"]
+        raise HTTPException(401, {"message": f"Incorrect password. {left} attempt{'s' if left != 1 else ''} left.",
+                                  "attemptsLeft": left, "wrongPassword": True})
+    account.erase_account(db, user)
+    return {"message": "Your account has been deleted."}

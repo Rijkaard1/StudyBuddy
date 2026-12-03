@@ -45,14 +45,16 @@ def _usable(db: Session, user: Optional[models.User]) -> bool:
                 and account_block_reason(user, db) is None)
 
 
-def _require_friend(db: Session, me: models.User, friend_id: str) -> models.User:
+def _require_friend(db: Session, me: models.User, friend_id: str, allow_deleted: bool = False) -> models.User:
     a, b = _pair(me.id, friend_id)
     is_friend = db.get(models.Friendship, (a, b))
     friend = db.get(models.User, friend_id)
     if not is_friend:
         raise HTTPException(403, "You can only message people on your friends list.")
     if not _usable(db, friend):
-        raise HTTPException(404, "This user is no longer available.")
+        # A deleted student's chat can still be READ by the friend, just not replied to.
+        if not (allow_deleted and friend and friend.role == "deleted"):
+            raise HTTPException(404, "This user is no longer available.")
     return friend
 
 
@@ -72,7 +74,8 @@ def _friends_payload(db: Session, me: models.User) -> list:
     out = []
     for fid in _friend_ids(db, me.id):
         friend = db.get(models.User, fid)
-        if not _usable(db, friend):
+        deleted = bool(friend and friend.role == "deleted")
+        if not deleted and not _usable(db, friend):
             continue
         last = (
             db.query(models.Message)
@@ -88,7 +91,7 @@ def _friends_payload(db: Session, me: models.User) -> list:
                 "from": last.sender_id, "type": last.type, "ts": iso(last.created_at),
                 "text": last.content[:80] if last.type == "text" else "",
             }
-        out.append({**user_out(friend), "email": "", "lastMessage": last_out})
+        out.append({**user_out(friend), "email": "", "deleted": deleted, "lastMessage": last_out})
     out.sort(key=lambda f: (f["lastMessage"] or {}).get("ts") or "", reverse=True)
     return out
 
@@ -147,7 +150,7 @@ def poll(
 
 @router.get("/chat/{friend_id}/messages")
 def history(friend_id: str, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_friend(db, me, friend_id)
+    _require_friend(db, me, friend_id, allow_deleted=True)
     return _messages(db, me.id, friend_id, 0)
 
 

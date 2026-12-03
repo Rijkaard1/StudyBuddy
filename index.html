@@ -15,7 +15,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
@@ -63,6 +63,8 @@
           <button class="link-btn" id="go-forgot">Forgot password?</button>
           <span class="dot">·</span>
           <button class="link-btn" id="go-contact">Contact</button>
+          <span class="dot">&middot;</span>
+          <a class="link-btn" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
         </div>
       </div>
     </div>
@@ -94,6 +96,10 @@
           <label class="field">
             <span>Password</span>
             <input id="signup-password" type="password" placeholder="At least 6 characters" required minlength="6">
+          </label>
+          <label class="check">
+            <input id="signup-privacy" type="checkbox">
+            <span>I have read the <a href="privacy.html" target="_blank" rel="noopener">privacy notice</a> and agree to it.</span>
           </label>
           <p id="signup-error" class="error-text" role="alert"></p>
           <button type="submit" class="btn btn-primary btn-block">Send verification code</button>
@@ -284,6 +290,7 @@
           <div id="chat-messages" class="chat-messages"></div>
 
           <div id="suspension-banner" class="suspension-banner hidden"></div>
+          <div id="deleted-banner" class="suspension-banner hidden">This student deleted their account. You can read the chat, but you can't reply.</div>
 
           <div id="picker-row" class="picker-row hidden">
             <div id="emoji-picker" class="picker hidden"></div>
@@ -322,6 +329,11 @@
     </dl>
     <button id="edit-profile-btn" class="btn btn-primary btn-block" style="margin-bottom:10px">Edit profile</button>
     <button id="open-change-password" class="btn btn-outline btn-block">Change password</button>
+    <div class="modal-links">
+      <a class="link-btn" href="privacy.html" target="_blank" rel="noopener">Privacy notice</a>
+      <span class="dot">&middot;</span>
+      <button id="open-delete-account" class="link-btn danger-link">Delete account</button>
+    </div>
   </div>
 </div>
 
@@ -349,6 +361,29 @@
   </div>
 </div>
 
+<!-- ============ DELETE ACCOUNT MODAL ============ -->
+<div id="delete-account-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" id="close-delete-account" aria-label="Close">&#10005;</button>
+    <h3 class="card-title">Delete your account?</h3>
+    <p class="muted-text" style="margin-bottom:10px">This happens straight away and <b>can't be undone</b>.</p>
+    <ul class="warn-list">
+      <li>Your profile, photo, friends and login are erased.</li>
+      <li>Messages you sent stay for the people you sent them to, shown as <b>"Deleted student"</b>.</li>
+      <li>Your Student ID and email become free to sign up with again, as a brand-new account.</li>
+    </ul>
+    <form id="delete-account-form" class="stack" novalidate>
+      <label class="field">
+        <span>Enter your password to confirm</span>
+        <input id="delete-password" type="password" autocomplete="current-password" required>
+      </label>
+      <p id="delete-error" class="error-text" role="alert"></p>
+      <button type="submit" id="confirm-delete-btn" class="btn btn-danger btn-block">Delete my account</button>
+      <button type="button" id="cancel-delete-btn" class="btn btn-outline btn-block">Keep my account</button>
+    </form>
+  </div>
+</div>
+
 <!-- ============ CONTACT MODAL ============ -->
 <div id="contact-modal" class="modal-overlay hidden">
   <div class="modal-card">
@@ -363,7 +398,7 @@
   </div>
 </div>
 
-<script src="config.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="config.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

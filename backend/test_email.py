@@ -73,7 +73,7 @@ def wrong(code):
     return "000000" if code != "000000" else "111111"
 
 
-S = {"id": "6577777777", "name": "Mail Tester", "email": "mail.tester@kbu.ac.th", "password": "secret1"}
+S = {"id": "6577777777", "name": "Mail Tester", "email": "mail.tester@kbu.ac.th", "password": "secret1", "acceptedPrivacy": True}
 
 # ---- signup ----
 st, r = call("POST", "/auth/signup", S)
@@ -133,7 +133,7 @@ check(call("POST", "/auth/change-password/confirm", {"code": cc, "new_password":
 check(call("POST", "/auth/login", {"id": S["id"], "password": "changed1"})[0] == 200, "login after change")
 
 # ---- email provider failure ----
-st, r = call("POST", "/auth/signup", {"id": "6566666666", "name": "Fail", "email": FAIL_FOR, "password": "secret1"})
+st, r = call("POST", "/auth/signup", {"id": "6566666666", "name": "Fail", "email": FAIL_FOR, "password": "secret1", "acceptedPrivacy": True})
 check(st == 502 and "couldn't send" in r["detail"], "email provider failure gives a clear 502, not a crash")
 
 # ---- the database stores only hashes ----
