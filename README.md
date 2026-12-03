@@ -114,7 +114,7 @@ venv\Scripts\python test_throttle_unit.py   # limit rules that need many IP addr
 | `BREVO_API_KEY` | API key from Brevo, used to send verification emails |
 | `MAIL_FROM` | Sender address verified in Brevo |
 | `MAIL_FROM_NAME` | Sender name, defaults to `StudyBuddy` |
-| `CLIENT_IP_HOPS_FROM_RIGHT` | Which entry of X-Forwarded-For is the real visitor (default `1`). Check `/whoami` after deploying |
+| `TRUSTED_PUBLIC_PROXIES` | How many public proxy addresses (a CDN such as Cloudflare) sit in front of the app; default `1`. Check `/whoami` after deploying |
 
 4. Put the service address in `config.js`.
 
@@ -124,7 +124,7 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 
 ## Limitations
 
-- Login limits depend on the server seeing each visitor's real IP address. Open `https://YOUR-SERVICE.onrender.com/whoami` in your browser: it should show your own public IP. If it shows something else, change `CLIENT_IP_HOPS_FROM_RIGHT`.
+- Login limits depend on the server seeing each visitor's real IP address. Open `https://YOUR-SERVICE.onrender.com/whoami` in your browser: it should show your own public IP. If it shows something else, change `TRUSTED_PUBLIC_PROXIES`.
 
 - Chat uses polling (every 3 seconds), not real-time WebSockets, so messages can take a few seconds to appear.
 - Voice messages are stored in the database and limited to about 30 seconds.
