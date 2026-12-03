@@ -15,7 +15,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -133,16 +133,22 @@
   <section id="screen-profile-setup" class="screen">
     <div class="auth-shell single">
       <div class="auth-card wide">
-        <h2 class="card-title">Set up your profile</h2>
-        <p class="muted-text">This helps other students find you as a study match.</p>
+        <h2 id="profile-title" class="card-title">Set up your profile</h2>
+        <p id="profile-subtitle" class="muted-text">This helps other students find you as a study match.</p>
 
         <form id="profile-setup-form" class="stack" novalidate>
           <div class="avatar-picker">
             <img id="avatar-preview" class="avatar-preview" src="" alt="">
             <div id="avatar-placeholder" class="avatar-placeholder">＋</div>
-            <label class="btn btn-outline btn-small" for="avatar-input">Upload photo</label>
+            <label class="btn btn-outline btn-small" for="avatar-input" id="avatar-label">Upload photo</label>
             <input id="avatar-input" type="file" accept="image/*" hidden>
+            <button type="button" id="remove-photo-btn" class="link-btn hidden">Remove photo</button>
           </div>
+
+          <label class="field hidden" id="setup-name-field">
+            <span>Name</span>
+            <input id="setup-name" type="text" maxlength="120" placeholder="Your full name" autocomplete="name">
+          </label>
 
           <div class="field-grid">
             <label class="field">
@@ -170,7 +176,8 @@
             <div class="day-picker" id="class-days"></div>
           </fieldset>
 
-          <button type="submit" class="btn btn-primary btn-block">Finish setup</button>
+          <button type="submit" id="profile-save-btn" class="btn btn-primary btn-block">Finish setup</button>
+          <button type="button" id="profile-cancel-btn" class="btn btn-outline btn-block hidden">Cancel</button>
         </form>
       </div>
     </div>
@@ -313,6 +320,7 @@
       <div><dt>Free days</dt><dd id="modal-free"></dd></div>
       <div><dt>Class days</dt><dd id="modal-class"></dd></div>
     </dl>
+    <button id="edit-profile-btn" class="btn btn-primary btn-block" style="margin-bottom:10px">Edit profile</button>
     <button id="open-change-password" class="btn btn-outline btn-block">Change password</button>
   </div>
 </div>
@@ -355,7 +363,7 @@
   </div>
 </div>
 
-<script src="config.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

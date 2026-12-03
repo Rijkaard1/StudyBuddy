@@ -150,8 +150,12 @@ def update_profile(
     user.major = p.major.strip()
     user.free_days = ",".join(d.strip() for d in p.freeDays if d.strip())
     user.class_days = ",".join(d.strip() for d in p.classDays if d.strip())
+    if p.name:
+        user.name = p.name
     if p.avatar:
         user.avatar = p.avatar
+    elif p.removeAvatar:
+        user.avatar = ""
     db.commit()
     return user_out(user)
 

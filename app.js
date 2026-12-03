@@ -178,6 +178,7 @@
 
   // Give users without a photo a generated initials avatar, and cache them.
   function remember(u) {
+    if (u.hasPhoto === undefined) u.hasPhoto = !!u.avatar;   // real uploaded photo vs generated initials
     if (!u.avatar) {
       const initials = u.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
       u.avatar = seedAvatar({ initials, color: SEED_COLORS[u.id.length % SEED_COLORS.length] });
@@ -395,8 +396,10 @@
 
   function buildDayPicker(container) {
     const selected = new Set();
+    const chips = {};
     DAYS.forEach((day) => {
       const chip = document.createElement("button");
+      chips[day] = chip;
       chip.type = "button";
       chip.className = "day-chip";
       chip.textContent = day;
@@ -409,17 +412,79 @@
     return {
       values: () => Array.from(selected),
       reset: () => { selected.clear(); $$(".day-chip", container).forEach((c) => c.classList.remove("selected")); },
+      set: (days) => {
+        selected.clear();
+        DAYS.forEach((d) => chips[d].classList.remove("selected"));
+        (days || []).forEach((d) => { if (chips[d]) { selected.add(d); chips[d].classList.add("selected"); } });
+      },
     };
   }
 
+  // One screen, two modes: "setup" right after sign-up, "edit" from the profile popup.
+  let profileMode = "setup";
+  let removePhoto = false;
+
+  function setPhotoPreview(src) {
+    if (src) {
+      $("#avatar-preview").src = src;
+      $("#avatar-preview").classList.remove("hidden");
+      $("#avatar-placeholder").classList.add("hidden");
+    } else {
+      $("#avatar-preview").classList.add("hidden");
+      $("#avatar-placeholder").classList.remove("hidden");
+    }
+  }
+
   function openProfileSetup() {
+    profileMode = "setup";
+    removePhoto = false;
+    uploadedAvatarDataUrl = "";
     $("#profile-setup-form").reset();
     freeDaysCtl.reset();
     classDaysCtl.reset();
-    $("#avatar-preview").classList.add("hidden");
-    $("#avatar-placeholder").classList.remove("hidden");
+    setPhotoPreview("");
+    $("#profile-title").textContent = "Set up your profile";
+    $("#profile-subtitle").textContent = "This helps other students find you as a study match.";
+    $("#profile-save-btn").textContent = "Finish setup";
+    $("#setup-name-field").classList.add("hidden");
+    $("#profile-cancel-btn").classList.add("hidden");
+    $("#remove-photo-btn").classList.add("hidden");
     showScreen("screen-profile-setup");
   }
+
+  function openProfileEdit() {
+    const me = state.users[state.currentUserId];
+    profileMode = "edit";
+    removePhoto = false;
+    uploadedAvatarDataUrl = "";
+    $("#avatar-input").value = "";
+    $("#setup-name").value = me.name;
+    $("#setup-gender").value = me.gender || "";
+    $("#setup-major").value = me.major || "";
+    freeDaysCtl.set(me.freeDays);
+    classDaysCtl.set(me.classDays);
+    setPhotoPreview(me.hasPhoto ? me.avatar : "");
+    $("#profile-title").textContent = "Edit your profile";
+    $("#profile-subtitle").textContent = "Changes show up for other students right after you save.";
+    $("#profile-save-btn").textContent = "Save changes";
+    $("#setup-name-field").classList.remove("hidden");
+    $("#profile-cancel-btn").classList.remove("hidden");
+    $("#remove-photo-btn").classList.toggle("hidden", !me.hasPhoto);
+    showScreen("screen-profile-setup");
+  }
+
+  $("#edit-profile-btn").addEventListener("click", () => {
+    $("#profile-modal").classList.add("hidden");
+    openProfileEdit();
+  });
+  $("#profile-cancel-btn").addEventListener("click", () => showScreen("screen-main"));
+  $("#remove-photo-btn").addEventListener("click", () => {
+    removePhoto = true;
+    uploadedAvatarDataUrl = "";
+    $("#avatar-input").value = "";
+    setPhotoPreview("");
+    $("#remove-photo-btn").classList.add("hidden");
+  });
 
   let uploadedAvatarDataUrl = "";
   $("#avatar-input").addEventListener("change", (e) => {
@@ -433,30 +498,47 @@
     const reader = new FileReader();
     reader.onload = () => {
       uploadedAvatarDataUrl = reader.result;
-      $("#avatar-preview").src = uploadedAvatarDataUrl;
-      $("#avatar-preview").classList.remove("hidden");
-      $("#avatar-placeholder").classList.add("hidden");
+      removePhoto = false;
+      setPhotoPreview(uploadedAvatarDataUrl);        // live preview; nothing is saved until the button is pressed
+      if (profileMode === "edit") $("#remove-photo-btn").classList.remove("hidden");
     };
     reader.readAsDataURL(file);
   });
 
   $("#profile-setup-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const btn = e.submitter || $("#profile-setup-form button[type=submit]");
+    const btn = e.submitter || $("#profile-save-btn");
+    const gender = $("#setup-gender").value;
+    const major = $("#setup-major").value.trim();
+    if (!gender || !major) {
+      toast("Please choose a gender and enter your major.", "warn");
+      return;
+    }
+    const editing = profileMode === "edit";
+    const body = {
+      gender, major,
+      freeDays: freeDaysCtl.values(),
+      classDays: classDaysCtl.values(),
+      avatar: uploadedAvatarDataUrl,
+      removeAvatar: removePhoto,
+    };
+    if (editing) {
+      body.name = $("#setup-name").value;
+      if (!body.name.trim()) { toast("Name can't be empty.", "warn"); return; }
+    }
     setBusy(btn, true);
     try {
-      const saved = await api("/users/me/profile", {
-        method: "PUT",
-        body: {
-          gender: $("#setup-gender").value,
-          major: $("#setup-major").value.trim(),
-          freeDays: freeDaysCtl.values(),
-          classDays: classDaysCtl.values(),
-          avatar: uploadedAvatarDataUrl,
-        },
-      });
+      const saved = await api("/users/me/profile", { method: "PUT", body });
       uploadedAvatarDataUrl = "";
+      removePhoto = false;
       remember(saved);
+      if (editing) {
+        $("#topbar-avatar").src = saved.avatar || AVATAR_FALLBACK;
+        $("#topbar-name").textContent = saved.name.split(" ")[0];
+        toast("Profile updated.", "success");
+        showScreen("screen-main");
+        return;
+      }
       toast("Profile saved. Welcome to StudyBuddy!", "success");
       await logIn();
     } catch (err) {
