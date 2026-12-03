@@ -59,12 +59,18 @@ class FakeReq:
         self.client = type("C", (), {"host": host})()
 
 
-check(client_ip(FakeReq("6.6.6.6, 203.0.113.7")) == "203.0.113.7", "uses the last (proxy-added) entry, ignoring a forged first one")
-check(client_ip(FakeReq("1.1.1.1, 2.2.2.2, 203.0.113.7")) == "203.0.113.7", "a long forged list changes nothing")
+# exactly what the live Render server sent us: visitor, Cloudflare, internal
+check(client_ip(FakeReq("202.176.124.48, 104.23.160.253, 10.194.69.114")) == "202.176.124.48", "real Render header -> the visitor")
+check(client_ip(FakeReq("1.2.3.4, 5.6.7.8,202.176.124.48, 104.23.160.148, 10.198.176.22")) == "202.176.124.48", "a forged start of the list is ignored")
+check(client_ip(FakeReq("202.176.124.48, 104.23.160.253, 10.1.1.1, 10.2.2.2")) == "202.176.124.48", "extra internal hops don't matter")
+check(client_ip(FakeReq("6.6.6.6, 104.9.9.9")) == "6.6.6.6", "no internal hop at the end still works")
 check(client_ip(FakeReq(None, "192.0.2.5")) == "192.0.2.5", "no header: falls back to the connection address")
-os.environ["CLIENT_IP_HOPS_FROM_RIGHT"] = "2"
-check(client_ip(FakeReq("198.51.100.4, 203.0.113.7")) == "198.51.100.4", "hop count 2 skips one extra proxy (e.g. a CDN)")
-del os.environ["CLIENT_IP_HOPS_FROM_RIGHT"]
+check(client_ip(FakeReq("10.9.9.9", "192.0.2.5")) == "192.0.2.5", "only internal addresses: falls back safely")
+os.environ["TRUSTED_PUBLIC_PROXIES"] = "0"
+check(client_ip(FakeReq("93.184.216.34, 10.0.0.1")) == "93.184.216.34", "no CDN configured: the last public entry is the visitor")
+os.environ["TRUSTED_PUBLIC_PROXIES"] = "2"
+check(client_ip(FakeReq("93.184.216.34, 104.1.1.1, 104.2.2.2, 10.0.0.1")) == "93.184.216.34", "two CDN layers can be skipped")
+del os.environ["TRUSTED_PUBLIC_PROXIES"]
 
 db.close()
 engine.dispose()
