@@ -16,6 +16,8 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
 - Profile setup: gender, major, free days, class days, photo
+- Delete your account yourself from the profile popup (password required). Everything personal is erased; messages you sent stay for the people you sent them to, shown as "Deleted student"
+- Privacy notice (`privacy.html`) that students must accept at sign-up; the acceptance and its version are recorded
 - Edit your profile any time from the profile popup: name, gender, major, free days, class days, and photo (with live preview and a Remove photo button)
 - Search classmates by name or major, and filter by major and free day
 - Add friends and chat: text, emoji, stickers, and voice messages (up to about 30 seconds)
@@ -37,6 +39,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 ```
 index.html, style.css, app.js     Student app
 admin.html, admin.css, admin.js   Admin dashboard
+privacy.html                      Privacy notice
 config.js                         Backend URL (local or Render)
 logo/                             Logo and favicon (SVG)
 backend/                          FastAPI backend
@@ -45,11 +48,12 @@ backend/                          FastAPI backend
   app/chat.py, moderation.py      Friends, messages, polling, chat moderation
   app/codes.py, emailer.py        Verification codes and sending them by email
   app/throttle.py, netutil.py     Login attempt limits and finding the visitor's real IP
+  app/account.py                  Deleting an account (erase + anonymise)
   app/admin.py                    Admin endpoints
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -96,6 +100,7 @@ venv\Scripts\python test_email.py   # email codes against a fake Brevo server (s
 venv\Scripts\python test_throttle.py http://127.0.0.1:8004   # login limits, same admin variables
 venv\Scripts\python test_throttle_unit.py   # limit rules that need many IP addresses
 venv\Scripts\python test_profile.py http://127.0.0.1:8005   # profile editing, needs a throwaway database
+venv\Scripts\python test_delete.py http://127.0.0.1:8006 test_delete.db   # account deletion and privacy consent (throwaway database + test admin)
 ```
 
 ## Deployment

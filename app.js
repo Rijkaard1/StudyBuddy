@@ -160,7 +160,7 @@
     }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (res.status === 401 && token && !path.startsWith("/auth/login")) {
+      if (res.status === 401 && token && !path.startsWith("/auth/login") && !path.startsWith("/users/me/delete")) {
         endSession();
         // Shows e.g. "This account is suspended until …" when an admin acted.
         throw new Error(data.detail || "Your session expired. Please log in again.");
@@ -180,8 +180,8 @@
   function remember(u) {
     if (u.hasPhoto === undefined) u.hasPhoto = !!u.avatar;   // real uploaded photo vs generated initials
     if (!u.avatar) {
-      const initials = u.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-      u.avatar = seedAvatar({ initials, color: SEED_COLORS[u.id.length % SEED_COLORS.length] });
+      const initials = u.deleted ? "?" : u.name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+      u.avatar = seedAvatar({ initials, color: u.deleted ? "#A5A5BC" : SEED_COLORS[u.id.length % SEED_COLORS.length] });
     }
     u.extra = u.extra || "";
     state.users[u.id] = u;
@@ -197,6 +197,7 @@
     localStorage.removeItem("sb_token");
     state.currentUserId = null;
     state.activeChatFriendId = null;
+    state.users = {};            // forget everyone seen by the previous login
     state.friends = [];
     state.friendIds = new Set();
     stopPolling();
@@ -324,9 +325,13 @@
       errEl.textContent = "Please fill every field (password: 6+ characters).";
       return;
     }
+    if (!$("#signup-privacy").checked) {
+      errEl.textContent = "Please read and accept the privacy notice to create an account.";
+      return;
+    }
     setBusy(btn, true);
     try {
-      const sent = await api("/auth/signup", { method: "POST", body: { id, name, email, password } });
+      const sent = await api("/auth/signup", { method: "POST", body: { id, name, email, password, acceptedPrivacy: true } });
       pendingSignup = { id, email };
       notifyCodeSent(email, sent);
       showScreen("screen-verify");
@@ -653,6 +658,40 @@
   });
   $("#close-profile-modal").addEventListener("click", () => $("#profile-modal").classList.add("hidden"));
 
+  /* ----------------------------- Delete account ---------------------------- */
+
+  $("#open-delete-account").addEventListener("click", () => {
+    $("#profile-modal").classList.add("hidden");
+    $("#delete-password").value = "";
+    $("#delete-error").textContent = "";
+    $("#delete-account-modal").classList.remove("hidden");
+    $("#delete-password").focus();
+  });
+  const closeDeleteModal = () => $("#delete-account-modal").classList.add("hidden");
+  $("#close-delete-account").addEventListener("click", closeDeleteModal);
+  $("#cancel-delete-btn").addEventListener("click", closeDeleteModal);
+
+  $("#delete-account-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const password = $("#delete-password").value;
+    const errEl = $("#delete-error");
+    const btn = $("#confirm-delete-btn");
+    if (!password) { errEl.textContent = "Enter your password to confirm."; return; }
+    errEl.textContent = "";
+    setBusy(btn, true);
+    try {
+      await api("/users/me/delete", { method: "POST", body: { password } });
+      closeDeleteModal();
+      $("#delete-password").value = "";
+      endSession();
+      toast("Your account has been deleted.", "success", 7000);
+    } catch (err) {
+      errEl.textContent = err.message;
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+
   let cp = null; // { codeCtl, timer }
 
   function startChangePwCode() {
@@ -895,12 +934,28 @@
       if (!pollTimer) return;                       // left the chat while waiting
       applyFriends(data.friends);
       renderFriendsList();
+      applyChatAvailability();
       if (friendId === state.activeChatFriendId) data.messages.forEach(appendMessage);
       setChatSuspension(data.suspendedUntil);
     } catch {
       /* transient network error: try again on the next tick */
     } finally {
       polling = false;
+    }
+  }
+
+  // A chat with a deleted student can be read but not replied to.
+  function applyChatAvailability() {
+    const friend = state.users[state.activeChatFriendId];
+    const gone = !!(friend && friend.deleted);
+    $("#deleted-banner").classList.toggle("hidden", !gone);
+    if (gone) {
+      [$("#chat-input"), $("#send-btn"), $("#voice-btn"), $("#emoji-btn"), $("#gif-btn")].forEach((c) => (c.disabled = true));
+      $("#picker-row").classList.add("hidden");
+      $("#chat-input").placeholder = "You can't reply to a deleted student";
+    } else {
+      [$("#emoji-btn"), $("#gif-btn")].forEach((c) => (c.disabled = false));
+      $("#chat-input").placeholder = "Type a message…";
     }
   }
 
@@ -949,6 +1004,7 @@
     $("#chat-body").classList.remove("hidden");
     $("#chat-messages").innerHTML = "";
     updateSuspensionUI();
+    applyChatAvailability();
 
     try {
       const history = await api(`/chat/${encodeURIComponent(friendId)}/messages`);
@@ -998,7 +1054,7 @@
 
   async function sendMessage(type, content) {
     const friendId = state.activeChatFriendId;
-    if (!friendId || isSuspended()) return false;
+    if (!friendId || isSuspended() || (state.users[friendId] && state.users[friendId].deleted)) return false;
     try {
       const msg = await api(`/chat/${encodeURIComponent(friendId)}/messages`, { method: "POST", body: { type, content } });
       if (state.activeChatFriendId === friendId) appendMessage(msg);
@@ -1048,6 +1104,7 @@
           chatSuspendedUntil = 0;
           banner.classList.add("hidden");
           controls.forEach((c) => (c.disabled = false));
+          applyChatAvailability();
           toast("Your suspension has ended. Please follow the community guidelines.", "info");
         } else {
           banner.textContent = `You're temporarily suspended for repeated violations. Try again in ${fmtMMSS(left)}.`;
@@ -1058,6 +1115,7 @@
     } else {
       banner.classList.add("hidden");
       controls.forEach((c) => (c.disabled = false));
+      applyChatAvailability();
     }
   }
 

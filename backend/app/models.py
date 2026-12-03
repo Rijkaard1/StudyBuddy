@@ -91,3 +91,12 @@ class LoginThrottle(Base):
     lockouts = Column(Integer, default=0, nullable=False)
     locked_until = Column(DateTime, nullable=True)
     last_fail_at = Column(DateTime, nullable=True)
+
+
+class Consent(Base):
+    """When a student accepted which version of the privacy notice."""
+    __tablename__ = "consents"
+
+    user_id = Column(String(32), primary_key=True)
+    version = Column(String(20), nullable=False)
+    accepted_at = Column(DateTime, default=utcnow, nullable=False)

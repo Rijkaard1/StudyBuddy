@@ -35,7 +35,7 @@ check(call("POST", "/auth/login", {"id": "6511000001", "password": "bad"})[0] ==
 check(len(call("GET", "/users", token=tok)[1]) >= 5, "user list")
 check(call("GET", "/users")[0] == 401, "user list needs login")
 
-s = {"id": "6599999999", "name": "New Kid", "email": "new@kbu.ac.th", "password": "secret1"}
+s = {"id": "6599999999", "name": "New Kid", "email": "new@kbu.ac.th", "password": "secret1", "acceptedPrivacy": True}
 check(call("POST", "/auth/signup", s)[0] == 200, "signup")
 check(call("POST", "/auth/signup", {**s, "id": "6500000000"})[0] == 400, "duplicate email rejected")
 check(call("POST", "/auth/login", {"id": s["id"], "password": "secret1"})[0] == 403, "unverified cannot log in")

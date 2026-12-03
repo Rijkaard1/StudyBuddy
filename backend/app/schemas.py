@@ -17,6 +17,7 @@ class SignupIn(BaseModel):
     name: str
     email: str
     password: str
+    acceptedPrivacy: bool = False      # must be true: "I have read the privacy notice"
 
     @field_validator("id", "name")
     @classmethod
@@ -117,3 +118,7 @@ class ProfileIn(BaseModel):
         if v and not v.startswith("data:image/"):
             raise ValueError("Invalid photo.")
         return v
+
+
+class DeleteAccountIn(BaseModel):
+    password: str
