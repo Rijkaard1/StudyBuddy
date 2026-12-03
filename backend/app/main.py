@@ -1,13 +1,14 @@
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import models, security
 from .database import Base, SessionLocal, engine
 from .admin import router as admin_router
 from .chat import router as chat_router
+from .netutil import client_ip
 from .routes import router
 
 DEMO_USERS = [
@@ -83,6 +84,12 @@ app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], a
 app.include_router(router)
 app.include_router(admin_router)
 app.include_router(chat_router)
+
+
+@app.get("/whoami")
+def whoami(request: Request):
+    """Shows the caller their own address as the server sees it (to check proxy settings)."""
+    return {"ip": client_ip(request), "forwardedFor": request.headers.get("x-forwarded-for", "")}
 
 
 @app.get("/health")

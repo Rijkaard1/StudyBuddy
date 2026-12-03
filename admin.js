@@ -81,6 +81,7 @@
     if (!res.ok) {
       if ((res.status === 401 || res.status === 403) && token && !path.startsWith("/auth/login")) signOut();
       let msg = data.detail || "Something went wrong.";
+      if (msg && typeof msg === "object" && !Array.isArray(msg)) msg = msg.message || "Something went wrong.";
       if (Array.isArray(msg)) msg = msg.map((e) => e.msg).join(" ");
       throw new Error(msg);
     }
@@ -148,6 +149,7 @@
     const rows = users.filter((u) => {
       if (q && !`${u.name} ${u.id} ${u.email} ${u.major}`.toLowerCase().includes(q)) return false;
       if (f === "online") return u.online;
+      if (f === "locked") return u.loginLocked;
       if (f) return u.status === f;
       return true;
     });
@@ -156,7 +158,18 @@
     $("#user-rows").innerHTML = rows.map(rowHtml).join("");
   }
 
+  function lockHtml(u) {
+    if (!u.loginLocked) return "";
+    return `<span class="badge badge-locked" title="Too many wrong passwords">Locked</span>` +
+           `<span class="status-sub">until ${esc(fmtDate(u.lockedUntil))}</span>`;
+  }
+
   function statusHtml(u) {
+    const lock = lockHtml(u);
+    return statusBase(u) + (lock ? `<div style="margin-top:6px">${lock}</div>` : "");
+  }
+
+  function statusBase(u) {
     if (!u.verified) return `<span class="badge badge-pending">Unverified</span>`;
     if (u.status === "suspended") {
       const sub = u.suspendedUntil ? `until ${fmtDate(u.suspendedUntil)}` : "until lifted";
@@ -168,14 +181,20 @@
 
   function actionsHtml(u) {
     const id = esc(u.id);
+    const unlock = u.loginLocked
+      ? `<button class="btn btn-outline btn-small" data-act="unlock" data-id="${id}">Unlock</button>` : "";
+    return `<span class="row-actions">${unlock}${actionsBase(u)}</span>`;
+  }
+
+  function actionsBase(u) {
+    const id = esc(u.id);
     if (u.status === "terminated" || u.status === "suspended") {
       const terminate = u.status === "suspended"
         ? `<button class="btn btn-ghost-danger btn-small" data-act="terminate" data-id="${id}">Terminate</button>` : "";
-      return `<span class="row-actions"><button class="btn btn-outline btn-small" data-act="reactivate" data-id="${id}">Reactivate</button>${terminate}</span>`;
+      return `<button class="btn btn-outline btn-small" data-act="reactivate" data-id="${id}">Reactivate</button>${terminate}`;
     }
-    return `<span class="row-actions">
-      <button class="btn btn-outline btn-small" data-act="suspend" data-id="${id}">Suspend</button>
-      <button class="btn btn-ghost-danger btn-small" data-act="terminate" data-id="${id}">Terminate</button></span>`;
+    return `<button class="btn btn-outline btn-small" data-act="suspend" data-id="${id}">Suspend</button>
+      <button class="btn btn-ghost-danger btn-small" data-act="terminate" data-id="${id}">Terminate</button>`;
   }
 
   function rowHtml(u) {
@@ -212,6 +231,8 @@
     } else if (btn.dataset.act === "terminate") {
       $("#terminate-target").textContent = `${u.name} (${u.id})`;
       $("#terminate-modal").classList.remove("hidden");
+    } else if (btn.dataset.act === "unlock") {
+      run(`/admin/users/${encodeURIComponent(u.id)}/unlock`, {}, `${u.name} unlocked.`);
     } else {
       run(`/admin/users/${encodeURIComponent(u.id)}/reactivate`, {}, `${u.name} reactivated.`);
     }

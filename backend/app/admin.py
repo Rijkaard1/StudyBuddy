@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import models
+from . import models, throttle
 from .database import get_db
 from .deps import account_block_reason, iso, require_admin
 
@@ -18,14 +18,17 @@ class SuspendIn(BaseModel):
     days: Optional[int] = Field(default=None, ge=1, le=3650)  # None = until lifted
 
 
-def _row(u: models.User, now: dt.datetime) -> dict:
+def _row(u: models.User, now: dt.datetime, locked=None) -> dict:
     last = u.last_active_at
+    until = (locked or {}).get(u.id)
     return {
         "id": u.id, "name": u.name, "email": u.email, "major": u.major,
         "avatar": u.avatar, "verified": u.is_verified,
         "status": u.status, "suspendedUntil": iso(u.suspended_until),
         "lastActiveAt": iso(last), "createdAt": iso(u.created_at),
         "online": bool(last and now - last <= ONLINE_WINDOW),
+        "loginLocked": bool(until),                  # too many wrong passwords
+        "lockedUntil": iso(until) if until else None,
     }
 
 
@@ -44,7 +47,8 @@ def list_all_users(admin: models.User = Depends(require_admin), db: Session = De
     users = db.query(models.User).filter(models.User.role == "student").all()
     for u in users:                       # lift expired suspensions before reporting
         account_block_reason(u, db)
-    rows = [_row(u, now) for u in users]
+    locked = throttle.locked_accounts(db)
+    rows = [_row(u, now, locked) for u in users]
     rows.sort(key=lambda r: (r["lastActiveAt"] or ""), reverse=True)
     return {
         "serverTime": iso(now),
@@ -53,6 +57,7 @@ def list_all_users(admin: models.User = Depends(require_admin), db: Session = De
             "online": sum(r["online"] for r in rows),
             "suspended": sum(r["status"] == "suspended" for r in rows),
             "terminated": sum(r["status"] == "terminated" for r in rows),
+            "locked": sum(r["loginLocked"] for r in rows),
         },
         "users": rows,
     }
@@ -83,3 +88,11 @@ def terminate(user_id: str, admin: models.User = Depends(require_admin), db: Ses
     user.status, user.suspended_until = "terminated", None
     db.commit()
     return _row(user, models.utcnow())
+
+
+@router.post("/users/{user_id}/unlock")
+def unlock(user_id: str, admin: models.User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Clear the 'too many wrong passwords' lock on an account."""
+    user = _target(db, admin, user_id)
+    throttle.unlock_account(db, user.id)
+    return _row(user, models.utcnow(), throttle.locked_accounts(db))

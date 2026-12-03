@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from . import codes, models, schemas, security
+from . import codes, models, schemas, security, throttle
+from .netutil import client_ip
 from .database import get_db
 from .deps import account_block_reason, get_current_user, user_out
 
@@ -59,11 +60,31 @@ def verify(p: schemas.VerifyIn, db: Session = Depends(get_db)):
     return _token_response(user, db)
 
 
+def _fmt_wait(seconds: int) -> str:
+    m, s = divmod(seconds, 60)
+    return f"{m} min {s:02d} s" if m else f"{s} s"
+
+
 @router.post("/auth/login")
-def login(p: schemas.LoginIn, db: Session = Depends(get_db)):
-    user = db.get(models.User, p.id.strip())
+def login(p: schemas.LoginIn, request: Request, db: Session = Depends(get_db)):
+    account = p.id.strip()
+    ip = client_ip(request)
+
+    # Refuse before even looking at the password, so a lock can't be used to test guesses.
+    wait = throttle.seconds_locked(db, account, ip)
+    if wait:
+        raise HTTPException(429, {"message": f"Too many attempts. Try again in {_fmt_wait(wait)}.", "retryAfter": wait})
+
+    user = db.get(models.User, account)
     if not user or not security.verify_password(p.password, user.password_hash):
-        raise HTTPException(401, "Incorrect Student ID or password.")
+        res = throttle.register_failure(db, account, ip)
+        if res["locked"]:
+            raise HTTPException(429, {"message": f"Too many attempts. Try again in {_fmt_wait(res['locked'])}.",
+                                      "retryAfter": res["locked"]})
+        left = res["attemptsLeft"]
+        raise HTTPException(401, {"message": f"Incorrect Student ID or password. {left} attempt{'s' if left != 1 else ''} left.",
+                                  "attemptsLeft": left})
+    throttle.register_success(db, account, ip)
     if not user.is_verified:
         raise HTTPException(403, "This account has not been verified yet. Please sign up again.")
     reason = account_block_reason(user, db)
