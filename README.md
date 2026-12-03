@@ -16,6 +16,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
 - Profile setup: gender, major, free days, class days, photo
+- Edit your profile any time from the profile popup: name, gender, major, free days, class days, and photo (with live preview and a Remove photo button)
 - Search classmates by name or major, and filter by major and free day
 - Add friends and chat: text, emoji, stickers, and voice messages (up to about 30 seconds)
 - Friends and messages are saved in the database, so chats are still there after a reload or on another device
@@ -48,7 +49,7 @@ backend/                          FastAPI backend
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -94,6 +95,7 @@ venv\Scripts\python test_chat.py http://127.0.0.1:8002    # friends and chat, sa
 venv\Scripts\python test_email.py   # email codes against a fake Brevo server (see the header of the file for the server settings)
 venv\Scripts\python test_throttle.py http://127.0.0.1:8004   # login limits, same admin variables
 venv\Scripts\python test_throttle_unit.py   # limit rules that need many IP addresses
+venv\Scripts\python test_profile.py http://127.0.0.1:8005   # profile editing, needs a throwaway database
 ```
 
 ## Deployment

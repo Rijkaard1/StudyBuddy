@@ -1,5 +1,5 @@
 import re
-from typing import List
+from typing import List, Optional
 
 from pydantic import BaseModel, field_validator
 
@@ -86,6 +86,28 @@ class ProfileIn(BaseModel):
     freeDays: List[str] = []
     classDays: List[str] = []
     avatar: str = ""
+    name: Optional[str] = None          # only sent when editing (None = keep the current name)
+    removeAvatar: bool = False          # true = go back to the generated initials avatar
+
+    @field_validator("name")
+    @classmethod
+    def name_ok(cls, v):
+        if v is None:
+            return v
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Name cannot be empty.")
+        if len(v) > 120:
+            raise ValueError("Name is too long (max 120 characters).")
+        return v
+
+    @field_validator("major")
+    @classmethod
+    def major_ok(cls, v):
+        v = v.strip()
+        if len(v) > 120:
+            raise ValueError("Major is too long (max 120 characters).")
+        return v
 
     @field_validator("avatar")
     @classmethod
