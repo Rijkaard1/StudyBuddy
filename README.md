@@ -13,6 +13,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 
 **Students**
 - Sign up with email verification, login, forgot password, and change password
+- Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
 - Profile setup: gender, major, free days, class days, photo
 - Search classmates by name or major, and filter by major and free day
@@ -25,6 +26,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - See every user with their status, email, join date, and last active time
 - See who is online now (active in the last 5 minutes)
 - Suspend a user for 1, 7, or 30 days, or until lifted
+- See who is locked out after too many wrong passwords, and unlock them early
 - Terminate a user, and reactivate suspended or terminated users
 - Search users and filter by status
 - Suspended and terminated users cannot log in, and are blocked on their next action if already logged in
@@ -41,11 +43,12 @@ backend/                          FastAPI backend
   app/routes.py                   Signup, login, password, profile, user list
   app/chat.py, moderation.py      Friends, messages, polling, chat moderation
   app/codes.py, emailer.py        Verification codes and sending them by email
+  app/throttle.py, netutil.py     Login attempt limits and finding the visitor's real IP
   app/admin.py                    Admin endpoints
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py, test_email.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -89,6 +92,8 @@ venv\Scripts\python test_api.py        # accounts, login, profile, passwords
 venv\Scripts\python test_admin.py http://127.0.0.1:8001   # admin features, needs ADMIN_ID=admintest and ADMIN_PASSWORD=testpass123
 venv\Scripts\python test_chat.py http://127.0.0.1:8002    # friends and chat, same admin variables
 venv\Scripts\python test_email.py   # email codes against a fake Brevo server (see the header of the file for the server settings)
+venv\Scripts\python test_throttle.py http://127.0.0.1:8004   # login limits, same admin variables
+venv\Scripts\python test_throttle_unit.py   # limit rules that need many IP addresses
 ```
 
 ## Deployment
@@ -109,6 +114,7 @@ venv\Scripts\python test_email.py   # email codes against a fake Brevo server (s
 | `BREVO_API_KEY` | API key from Brevo, used to send verification emails |
 | `MAIL_FROM` | Sender address verified in Brevo |
 | `MAIL_FROM_NAME` | Sender name, defaults to `StudyBuddy` |
+| `CLIENT_IP_HOPS_FROM_RIGHT` | Which entry of X-Forwarded-For is the real visitor (default `1`). Check `/whoami` after deploying |
 
 4. Put the service address in `config.js`.
 
@@ -117,6 +123,8 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 **Frontend:** push to `main`. GitHub Pages publishes the root folder.
 
 ## Limitations
+
+- Login limits depend on the server seeing each visitor's real IP address. Open `https://YOUR-SERVICE.onrender.com/whoami` in your browser: it should show your own public IP. If it shows something else, change `CLIENT_IP_HOPS_FROM_RIGHT`.
 
 - Chat uses polling (every 3 seconds), not real-time WebSockets, so messages can take a few seconds to appear.
 - Voice messages are stored in the database and limited to about 30 seconds.
@@ -132,4 +140,3 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 
 - Real-time chat over WebSockets, unread counts, and friend requests
 - Send emails from a custom domain for better delivery
-- Limit repeated login attempts

@@ -234,11 +234,35 @@
       saveSession(session);
       await logIn();
     } catch (err) {
-      errEl.textContent = err.message;
+      if (err.data && err.data.retryAfter) startLoginLock(err.data.retryAfter);
+      else errEl.textContent = err.message;
     } finally {
-      setBusy(btn, false);
+      if (!loginLockTimer) setBusy(btn, false);   // stay disabled while the lock countdown runs
     }
   });
+
+  // Too many wrong passwords: show a live countdown and keep the button off until it ends.
+  let loginLockTimer = null;
+  function startLoginLock(seconds) {
+    clearInterval(loginLockTimer);
+    const btn = $("#login-form button[type=submit]");
+    const errEl = $("#login-error");
+    const until = Date.now() + seconds * 1000;
+    btn.disabled = true;
+    const tick = () => {
+      const left = until - Date.now();
+      if (left <= 0) {
+        clearInterval(loginLockTimer);
+        loginLockTimer = null;
+        errEl.textContent = "";
+        btn.disabled = false;
+        return;
+      }
+      errEl.textContent = `Too many attempts. Try again in ${fmtMMSS(left)}.`;
+    };
+    tick();
+    loginLockTimer = setInterval(tick, 1000);
+  }
 
   async function logIn() {
     const user = state.users[state.currentUserId];

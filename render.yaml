@@ -22,3 +22,5 @@ services:
         sync: false            # sender address verified in Brevo
       - key: MAIL_FROM_NAME
         value: StudyBuddy
+      - key: CLIENT_IP_HOPS_FROM_RIGHT
+        value: "1"             # check /whoami after deploying; raise to 2 if a CDN sits in front

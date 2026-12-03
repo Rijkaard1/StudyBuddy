@@ -79,3 +79,15 @@ class VerificationCode(Base):
     attempts = Column(Integer, default=0, nullable=False)
     used = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class LoginThrottle(Base):
+    """Wrong-password counters used to limit login attempts (see throttle.py)."""
+    __tablename__ = "login_throttle"
+
+    kind = Column(String(8), primary_key=True)          # pair | ip | acct
+    key = Column(String(120), primary_key=True)
+    fails = Column(Integer, default=0, nullable=False)
+    lockouts = Column(Integer, default=0, nullable=False)
+    locked_until = Column(DateTime, nullable=True)
+    last_fail_at = Column(DateTime, nullable=True)
