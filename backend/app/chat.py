@@ -19,6 +19,8 @@ MAX_VOICE = 450_000       # characters of data URL (about 30 s of low-bitrate au
 STRIKES_BEFORE_SUSPENSION = 3
 CHAT_SUSPENSION = dt.timedelta(minutes=30)
 HISTORY_LIMIT = 100
+REREQUEST_AFTER = dt.timedelta(days=7)    # a declined student may be asked again after this
+MAX_PENDING_OUT = 30                      # requests one student can have waiting at once
 
 
 class SendIn(BaseModel):
@@ -120,18 +122,101 @@ def list_friends(me: models.User = Depends(get_current_user), db: Session = Depe
     return _friends_payload(db, me)
 
 
+def _requests_payload(db: Session, me: models.User) -> dict:
+    """Pending requests TO me (full cards) and the ids I have asked (pending or quietly declined:
+    a declined request looks the same to its sender)."""
+    hidden = safety.blocked_with(db, me.id)
+    incoming = []
+    rows = (db.query(models.FriendRequest)
+            .filter(models.FriendRequest.receiver_id == me.id, models.FriendRequest.status == "pending")
+            .order_by(models.FriendRequest.created_at.desc()).all())
+    for r in rows:
+        u = db.get(models.User, r.sender_id)
+        if r.sender_id in hidden or not _usable(db, u):
+            continue
+        incoming.append({**user_out(u), "email": "", "ts": iso(r.created_at)})
+    outgoing = [r.receiver_id for r in db.query(models.FriendRequest)
+                .filter(models.FriendRequest.sender_id == me.id).all() if r.receiver_id not in hidden]
+    return {"incoming": incoming, "outgoing": outgoing}
+
+
+def _connect(db: Session, x: str, y: str):
+    a, b = _pair(x, y)
+    if not db.get(models.Friendship, (a, b)):
+        db.add(models.Friendship(user_a=a, user_b=b))
+
+
+@router.get("/friends/requests")
+def list_requests(me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return _requests_payload(db, me)
+
+
 @router.post("/friends/{friend_id}")
 def add_friend(friend_id: str, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Send a friend request. (If they already asked me, this simply accepts.)"""
     if friend_id == me.id:
         raise HTTPException(400, "You can't add yourself.")
     friend = db.get(models.User, friend_id)
     if not _usable(db, friend) or safety.is_blocked(db, me.id, friend_id):
         raise HTTPException(404, "User not found.")      # same answer, so a block isn't revealed
     a, b = _pair(me.id, friend_id)
-    if not db.get(models.Friendship, (a, b)):
-        db.add(models.Friendship(user_a=a, user_b=b))
+    if db.get(models.Friendship, (a, b)):
+        return {"status": "friends", "message": f"You're already connected with {friend.name}."}
+
+    # They already asked me: asking back means yes.
+    theirs = db.get(models.FriendRequest, (friend_id, me.id))
+    if theirs and theirs.status == "pending":
+        _connect(db, me.id, friend_id)
+        db.delete(theirs)
         db.commit()
-    return {"message": f"You're now connected with {friend.name}."}
+        return {"status": "friends", "message": f"You're now connected with {friend.name}."}
+
+    mine = db.get(models.FriendRequest, (me.id, friend_id))
+    now = models.utcnow()
+    if mine:
+        if mine.status == "declined" and now - (mine.responded_at or mine.created_at) >= REREQUEST_AFTER:
+            mine.status, mine.created_at, mine.responded_at = "pending", now, None
+            db.commit()
+        # still pending, or declined recently: same quiet answer, nothing changes
+    else:
+        pending = db.query(models.FriendRequest).filter(
+            models.FriendRequest.sender_id == me.id, models.FriendRequest.status == "pending").count()
+        if pending >= MAX_PENDING_OUT:
+            raise HTTPException(429, f"You have {MAX_PENDING_OUT} requests waiting. Wait for answers before asking more people.")
+        db.add(models.FriendRequest(sender_id=me.id, receiver_id=friend_id))
+        db.commit()
+    return {"status": "requested", "message": f"Request sent to {friend.name}."}
+
+
+@router.post("/friends/requests/{sender_id}/accept")
+def accept_request(sender_id: str, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    req = db.get(models.FriendRequest, (sender_id, me.id))
+    sender = db.get(models.User, sender_id)
+    if not req or req.status != "pending" or not _usable(db, sender) or safety.is_blocked(db, me.id, sender_id):
+        raise HTTPException(404, "This request is no longer available.")
+    _connect(db, me.id, sender_id)
+    db.delete(req)
+    db.commit()
+    return {"message": f"You're now connected with {sender.name}."}
+
+
+@router.post("/friends/requests/{sender_id}/decline")
+def decline_request(sender_id: str, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    req = db.get(models.FriendRequest, (sender_id, me.id))
+    if req and req.status == "pending":
+        req.status, req.responded_at = "declined", models.utcnow()   # the sender is not told
+        db.commit()
+    return {"message": "Request declined."}
+
+
+@router.delete("/friends/requests/{receiver_id}")
+def cancel_request(receiver_id: str, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Withdraw a request I sent. A cancelled request leaves no trace, so I may ask again."""
+    req = db.get(models.FriendRequest, (me.id, receiver_id))
+    if req and req.status == "pending":
+        db.delete(req)
+        db.commit()
+    return {"message": "Request cancelled."}
 
 
 # -------------------------------- chat --------------------------------
@@ -150,7 +235,8 @@ def poll(
         if db.get(models.Friendship, (a, b)) and not safety.is_blocked(db, me.id, friend):
             messages = _messages(db, me.id, friend, after)
     until = _chat_suspended_until(db, me.id)
-    return {"friends": _friends_payload(db, me), "messages": messages, "suspendedUntil": iso(until)}
+    return {"friends": _friends_payload(db, me), "messages": messages, "suspendedUntil": iso(until),
+            "requests": _requests_payload(db, me)}
 
 
 @router.get("/chat/{friend_id}/messages")

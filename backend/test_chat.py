@@ -27,6 +27,12 @@ def call(method, path, body=None, token=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
+def befriend(t1, id2, t2, id1):
+    """Friend requests: t1 (id1) asks id2, then t2 (id2) accepts."""
+    assert call("POST", f"/friends/{id2}", token=t1)[0] == 200
+    assert call("POST", f"/friends/requests/{id1}/accept", token=t2)[0] == 200
+
+
 def check(cond, label):
     print(("PASS " if cond else "FAIL ") + label)
     if not cond:
@@ -52,8 +58,8 @@ check(call("GET", "/friends", token=ta)[1] == [], "no friends at first")
 check(call("POST", f"/friends/{A}", token=ta)[0] == 400, "cannot add yourself")
 check(call("POST", "/friends/nobody", token=ta)[0] == 404, "unknown user -> 404")
 check(call("POST", f"/friends/{ADMIN}", token=ta)[0] == 404, "cannot add the admin")
-check(call("POST", f"/friends/{B}", token=ta)[0] == 200, "add friend")
-check(call("POST", f"/friends/{B}", token=ta)[0] == 200, "adding twice is harmless")
+befriend(ta, B, tb, A)
+check(call("POST", f"/friends/{B}", token=ta)[1]["status"] == "friends", "adding an existing friend is harmless")
 fa, fb = call("GET", "/friends", token=ta)[1], call("GET", "/friends", token=tb)[1]
 check([f["id"] for f in fa] == [B] and [f["id"] for f in fb] == [A], "friendship is mutual")
 check(fa[0]["email"] == "", "friend email not exposed")
@@ -100,7 +106,7 @@ check(len(call("GET", f"/chat/{B}/messages", token=ta)[1]) == before, "blocked m
 check(send(tb, A, "text", "still can reply")[0] == 200, "other user is unaffected")
 
 # --- admin actions affect chat ---
-check(call("POST", f"/friends/{C}", token=tb)[0] == 200, "B adds C")
+befriend(tb, C, tc, B)
 check(call("POST", f"/admin/users/{C}/terminate", None, tadmin)[0] == 200, "admin terminates C")
 check(all(f["id"] != C for f in call("GET", "/friends", token=tb)[1]), "terminated friend disappears from friends list")
 check(send(tb, C, "text", "hello?")[0] == 404, "cannot message a terminated user")

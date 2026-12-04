@@ -29,6 +29,12 @@ def call(method, path, body=None, token=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
+def befriend(t1, id2, t2, id1):
+    """Friend requests: t1 (id1) asks id2, then t2 (id2) accepts."""
+    assert call("POST", f"/friends/{id2}", token=t1)[0] == 200
+    assert call("POST", f"/friends/requests/{id1}/accept", token=t2)[0] == 200
+
+
 def check(cond, label):
     print(("PASS " if cond else "FAIL ") + label)
     if not cond:
@@ -61,7 +67,7 @@ ploy, nat, mint = login(PLOY), login(NAT), login(MINT)
 adm = login("admintest", "testpass123")
 
 # ================= blocking =================
-call("POST", f"/friends/{NAT}", token=ploy); call("POST", f"/friends/{MINT}", token=ploy)
+befriend(ploy, NAT, nat, PLOY); befriend(ploy, MINT, mint, PLOY)
 send(ploy, NAT, "hi Nat"); send(nat, PLOY, "hi Ploy"); send(ploy, MINT, "hi Mint")
 check(call("POST", f"/blocks/{PLOY}", token=ploy)[0] == 400, "can't block yourself")
 check(call("POST", "/blocks/nobody", token=ploy)[0] == 404, "unknown student -> 404")
@@ -125,7 +131,7 @@ call("POST", f"/blocks/{MINT}", token=ploy)
 check(call("POST", "/reports", {"targetId": MINT, "reason": "spam"}, ploy)[0] == 200, "you can report someone you've blocked")
 call("DELETE", f"/blocks/{MINT}", token=ploy)
 # a second student reports Nat -> 'other reporters' count
-call("POST", f"/friends/{NAT}", token=mint); send(mint, NAT, "hello")
+befriend(mint, NAT, nat, MINT); send(mint, NAT, "hello")
 check(call("POST", "/reports", {"targetId": NAT, "reason": "spam"}, mint)[0] == 200, "another student reports Nat")
 d = call("GET", "/admin/reports", token=adm)[1]
 nat_reps = [x for x in d["reports"] if x["targetId"] == NAT]
@@ -135,9 +141,9 @@ check(len(nat_reps) == 2 and all(x["otherReporters"] == 1 for x in nat_reps), "a
 extra = [(f"65500000{n}", f"Extra {n}") for n in range(1, 4)]
 tokens = {i: signup(i, n) for i, n in extra}
 for i, _ in extra:
-    call("POST", f"/friends/{i}", token=ploy); send(ploy, i, "hi")
+    befriend(ploy, i, tokens[i], PLOY); send(ploy, i, "hi")
 for t in (KONG, FAH, BOOK):
-    call("POST", f"/friends/{t}", token=ploy)
+    befriend(ploy, t, login(t), PLOY)
 done = 2   # Nat + Mint so far
 codes = []
 for t in [x[0] for x in extra] + [KONG, FAH, BOOK]:

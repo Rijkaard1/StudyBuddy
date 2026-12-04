@@ -53,6 +53,8 @@
     directory: new Set(), // ids the server currently lists in search (blocked people are left out)
     friends: [],        // friends from the backend (with lastMessage)
     friendIds: new Set(),
+    requestsIn: [],     // students who asked to connect with me
+    requestsOut: new Set(), // ids I have asked (pending, or quietly declined: looks the same)
     activeChatFriendId: null,
   };
 
@@ -202,7 +204,11 @@
     state.directory = new Set();
     state.friends = [];
     state.friendIds = new Set();
+    state.requestsIn = [];
+    state.requestsOut = new Set();
+    updateRequestBadge();
     stopPolling();
+    stopRequestsWatch();
     // Clear the previous user's open conversation.
     $("#chat-layout").classList.remove("chat-open");
     $("#chat-messages").innerHTML = "";
@@ -279,8 +285,10 @@
     } catch (err) {
       toast(err.message, "warn");
     }
+    try { await refreshRequests(); } catch { /* shown on the next check */ }
     renderResults(getAllOtherUsers());
     showScreen("screen-main");
+    startRequestsWatch();
   }
 
   $("#logout-btn").addEventListener("click", endSession);
@@ -839,6 +847,10 @@
       const card = document.createElement("div");
       card.className = "result-card";
       const isFriend = myFriends.has(u.id);
+      const asked = !isFriend && state.requestsOut.has(u.id);
+      const askedMe = !isFriend && state.requestsIn.some((r) => r.id === u.id);
+      const label = isFriend ? "Message" : askedMe ? "Accept request" : asked ? "Requested · cancel" : "Add friend";
+      const cls = isFriend ? "btn-outline added" : asked ? "btn-outline requested" : "btn-primary";
       card.innerHTML = `
         <img src="${u.avatar || AVATAR_FALLBACK}" alt="">
         <h4>${escapeHtml(u.name)}</h4>
@@ -846,9 +858,7 @@
         <div class="rc-tags">
           ${u.freeDays.slice(0, 3).map((d) => `<span class="tag">Free ${d}</span>`).join("")}
         </div>
-        <button class="btn ${isFriend ? "btn-outline added" : "btn-primary"} btn-small add-friend-btn" data-id="${u.id}">
-          ${isFriend ? "Message" : "Add friend & chat"}
-        </button>
+        <button class="btn ${cls} btn-small add-friend-btn" data-id="${u.id}">${label}</button>
       `;
       grid.appendChild(card);
     });
@@ -863,13 +873,79 @@
     ));
   }
 
+  // The button on a search card: message a friend, ask someone, accept their request, or cancel mine.
   async function addFriendAndChat(friendId) {
+    const id = encodeURIComponent(friendId);
     try {
-      await api(`/friends/${encodeURIComponent(friendId)}`, { method: "POST" });
-      await openChatScreen(friendId);
+      if (state.friendIds.has(friendId)) { await openChatScreen(friendId); return; }
+      if (state.requestsOut.has(friendId)) {
+        await api(`/friends/requests/${id}`, { method: "DELETE" });
+        await refreshRequests();
+        runSearch();
+        toast("Request cancelled.", "info");
+        return;
+      }
+      const res = await api(`/friends/${id}`, { method: "POST" });
+      await Promise.all([refreshFriends(), refreshRequests()]);
+      if (res.status === "friends") { await openChatScreen(friendId); return; }
+      runSearch();
+      toast(res.message + " You can chat once they accept.", "success", 5000);
     } catch (err) {
       toast(err.message, "warn");
     }
+  }
+
+  /* =========================================================================
+     FRIEND REQUESTS  (people must say yes before a chat opens)
+     ========================================================================= */
+
+  function applyRequests(r) {
+    state.requestsIn = (r.incoming || []).map(remember);
+    state.requestsOut = new Set(r.outgoing || []);
+    updateRequestBadge();
+  }
+
+  async function refreshRequests() {
+    applyRequests(await api("/friends/requests"));
+  }
+
+  function updateRequestBadge() {
+    const badge = $("#chat-badge");
+    const n = state.requestsIn.length;
+    badge.textContent = n > 9 ? "9+" : String(n);
+    badge.classList.toggle("hidden", n === 0);
+    $("#open-chat-btn").title = n ? `Messages (${n} new request${n === 1 ? "" : "s"})` : "Messages";
+  }
+
+  async function answerRequest(senderId, accept) {
+    const id = encodeURIComponent(senderId);
+    try {
+      const res = await api(`/friends/requests/${id}/${accept ? "accept" : "decline"}`, { method: "POST" });
+      await Promise.all([refreshFriends(), refreshRequests()]);
+      renderFriendsList();
+      toast(res.message, accept ? "success" : "info");
+      if (accept) await selectChatFriend(senderId);
+    } catch (err) {
+      toast(err.message, "warn");
+      try { await refreshRequests(); renderFriendsList(); } catch { /* ignore */ }
+    }
+  }
+
+  // While on the search screen there is no chat polling, so check for requests now and then.
+  let requestsTimer = null;
+  function startRequestsWatch() {
+    stopRequestsWatch();
+    requestsTimer = setInterval(async () => {
+      if (!token || document.hidden || pollTimer || !$("#screen-main").classList.contains("active")) return;
+      const before = JSON.stringify([state.requestsIn.map((r) => r.id), [...state.requestsOut], [...state.friendIds]]);
+      try { await Promise.all([refreshRequests(), refreshFriends()]); } catch { return; }
+      const after = JSON.stringify([state.requestsIn.map((r) => r.id), [...state.requestsOut], [...state.friendIds]]);
+      if (before !== after && $("#screen-main").classList.contains("active")) runSearch();
+    }, 8000);
+  }
+  function stopRequestsWatch() {
+    clearInterval(requestsTimer);
+    requestsTimer = null;
   }
 
   /* =========================================================================
@@ -891,7 +967,7 @@
   $("#chat-back-btn").addEventListener("click", () => {
     stopPolling();
     showScreen("screen-main");
-    Promise.all([refreshFriends(), refreshDirectory()]).then(() => renderResults(getAllOtherUsers())).catch(() => {});
+    Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]).then(() => renderResults(getAllOtherUsers())).catch(() => {});
   });
 
   // Phones show one pane at a time: this goes back from a conversation to the list.
@@ -912,7 +988,7 @@
 
   async function openChatScreen(friendId) {
     try {
-      await refreshFriends();
+      await Promise.all([refreshFriends(), refreshRequests()]);
     } catch (err) {
       toast(err.message, "warn");
     }
@@ -942,6 +1018,7 @@
       const data = await api(`/chat/poll?${q}`);
       if (!pollTimer) return;                       // left the chat while waiting
       applyFriends(data.friends);
+      if (data.requests) applyRequests(data.requests);
       if (state.activeChatFriendId && !state.friendIds.has(state.activeChatFriendId)) {
         toast("This chat is no longer available.", "info");   // e.g. the other student blocked you
         leaveChat();
@@ -986,9 +1063,38 @@
   function renderFriendsList() {
     const wrap = $("#friends-list");
     wrap.innerHTML = "";
+    if (state.requestsIn.length) {
+      const head = document.createElement("div");
+      head.className = "requests-head";
+      head.textContent = `Friend requests (${state.requestsIn.length})`;
+      wrap.appendChild(head);
+      state.requestsIn.forEach((r) => {
+        const row = document.createElement("div");
+        row.className = "request-item";
+        row.innerHTML = `
+          <img src="${escapeHtml(r.avatar || AVATAR_FALLBACK)}" alt="">
+          <div class="ri-info">
+            <div class="fi-name">${escapeHtml(r.name)}</div>
+            <div class="fi-last">${escapeHtml(r.major || "Wants to connect")}</div>
+            <div class="ri-actions">
+              <button class="btn btn-primary btn-small" type="button" data-act="accept">Accept</button>
+              <button class="btn btn-outline btn-small" type="button" data-act="decline">Decline</button>
+            </div>
+          </div>`;
+        row.querySelector('[data-act="accept"]').addEventListener("click", (e) => { e.currentTarget.disabled = true; answerRequest(r.id, true); });
+        row.querySelector('[data-act="decline"]').addEventListener("click", (e) => { e.currentTarget.disabled = true; answerRequest(r.id, false); });
+        wrap.appendChild(row);
+      });
+    }
     if (!state.friends.length) {
-      wrap.innerHTML = `<div class="friends-empty">No chats yet. Add a study partner from search to start one.</div>`;
+      if (!state.requestsIn.length) wrap.innerHTML = `<div class="friends-empty">No chats yet. Send a friend request to a study partner from search; once they accept, you can chat.</div>`;
       return;
+    }
+    if (state.requestsIn.length) {
+      const head = document.createElement("div");
+      head.className = "requests-head";
+      head.textContent = "Chats";
+      wrap.appendChild(head);
     }
     state.friends.forEach((friend) => {
       const item = document.createElement("div");
@@ -1186,7 +1292,7 @@
       await api(`/blocks/${encodeURIComponent(f.id)}`, { method: "POST" });
       closeBlock();
       leaveChat();
-      await Promise.all([refreshFriends(), refreshDirectory()]);
+      await Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]);
       renderFriendsList();
       toast(`${f.name} is blocked. You can unblock them from your profile.`, "success", 6000);
     } catch (err) {
@@ -1245,7 +1351,7 @@
         try {
           await api(`/blocks/${encodeURIComponent(u.id)}`, { method: "DELETE" });
           toast(`${u.name} is unblocked.`, "success");
-          await Promise.all([refreshFriends(), refreshDirectory()]);
+          await Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]);
           renderResults(getAllOtherUsers());
           renderBlockedList();
         } catch (err) { toast(err.message, "warn"); ev.currentTarget.disabled = false; }

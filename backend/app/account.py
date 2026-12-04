@@ -38,6 +38,8 @@ def erase_account(db: Session, user: models.User) -> str:
     db.query(models.ChatPenalty).filter(models.ChatPenalty.user_id == old).delete(synchronize_session=False)
     db.query(models.VerificationCode).filter(models.VerificationCode.user_id == old).delete(synchronize_session=False)
     db.query(models.Consent).filter(models.Consent.user_id == old).delete(synchronize_session=False)
+    db.query(models.FriendRequest).filter(
+        or_(models.FriendRequest.sender_id == old, models.FriendRequest.receiver_id == old)).delete(synchronize_session=False)
     # Blocks involving them are removed. Reports ABOUT them are removed (nothing left to act on);
     # reports they filed stay, now pointing at the anonymous placeholder.
     db.query(models.Block).filter(or_(models.Block.blocker_id == old, models.Block.blocked_id == old)).delete(synchronize_session=False)
