@@ -158,31 +158,32 @@
     $("#user-rows").innerHTML = rows.map(rowHtml).join("");
   }
 
-  function lockHtml(u) {
-    if (!u.loginLocked) return "";
-    return `<span class="badge badge-locked" title="Too many wrong passwords">Locked</span>` +
-           `<span class="status-sub">until ${esc(fmtDate(u.lockedUntil))}</span>`;
+  // Status column: the badges sit side by side (Active + Locked), details go underneath.
+  function statusParts(u) {
+    if (!u.verified) return { badge: `<span class="badge badge-pending">Unverified</span>`, sub: "" };
+    if (u.status === "suspended") {
+      const sub = u.suspendedUntil ? `Suspended until ${fmtDate(u.suspendedUntil)}` : "Suspended until lifted";
+      return { badge: `<span class="badge badge-suspended">Suspended</span>`, sub };
+    }
+    if (u.status === "terminated") return { badge: `<span class="badge badge-terminated">Terminated</span>`, sub: "" };
+    return { badge: `<span class="badge badge-active">Active</span>`, sub: "" };
   }
 
   function statusHtml(u) {
-    const lock = lockHtml(u);
-    return statusBase(u) + (lock ? `<div style="margin-top:6px">${lock}</div>` : "");
-  }
-
-  function statusBase(u) {
-    if (!u.verified) return `<span class="badge badge-pending">Unverified</span>`;
-    if (u.status === "suspended") {
-      const sub = u.suspendedUntil ? `until ${fmtDate(u.suspendedUntil)}` : "until lifted";
-      return `<span class="badge badge-suspended">Suspended</span><span class="status-sub">${esc(sub)}</span>`;
-    }
-    if (u.status === "terminated") return `<span class="badge badge-terminated">Terminated</span>`;
-    return `<span class="badge badge-active">Active</span>`;
+    const base = statusParts(u);
+    const locked = u.loginLocked
+      ? `<span class="badge badge-locked" title="Too many wrong passwords">Locked</span>` : "";
+    const subs = [base.sub, u.loginLocked ? `Locked until ${fmtDate(u.lockedUntil)}` : ""]
+      .filter(Boolean).map((t) => `<span class="status-sub">${esc(t)}</span>`).join("");
+    return `<div class="status-row">${base.badge}${locked}</div>${subs}`;
   }
 
   function actionsHtml(u) {
     const id = esc(u.id);
+    // Unlock is on every row so the buttons line up; it is faded and disabled unless the account is locked.
     const unlock = u.loginLocked
-      ? `<button class="btn btn-outline btn-small" data-act="unlock" data-id="${id}">Unlock</button>` : "";
+      ? `<button class="btn btn-outline btn-small btn-unlock" data-act="unlock" data-id="${id}">Unlock</button>`
+      : `<button class="btn btn-outline btn-small btn-unlock" disabled title="This account isn't locked">Unlock</button>`;
     return `<span class="row-actions">${unlock}${actionsBase(u)}</span>`;
   }
 
@@ -204,10 +205,10 @@
     return `<tr>
       <td><div class="user-cell"><img src="${esc(avatarFor(u))}" alt="">
         <div><div class="u-name">${esc(u.name)}</div><div class="u-id">${esc(u.id)}${u.major ? " · " + esc(u.major) : ""}</div></div></div></td>
-      <td class="cell-muted">${esc(u.email)}</td>
+      <td class="cell-muted cell-email" title="${esc(u.email)}">${esc(u.email)}</td>
       <td>${statusHtml(u)}</td>
       <td>${lastActive}</td>
-      <td class="cell-muted">${esc(fmtDay(u.createdAt))}</td>
+      <td class="cell-muted cell-joined">${esc(fmtDay(u.createdAt))}</td>
       <td class="col-actions">${actionsHtml(u)}</td>
     </tr>`;
   }
