@@ -42,6 +42,18 @@ class Friendship(Base):
     created_at = Column(DateTime, default=utcnow, nullable=False)
 
 
+class FriendRequest(Base):
+    """sender_id asked receiver_id to connect. A declined request stays (silently) so the
+    sender can't spam: they may ask again after a cool-down."""
+    __tablename__ = "friend_requests"
+
+    sender_id = Column(String(32), primary_key=True)
+    receiver_id = Column(String(32), primary_key=True, index=True)
+    status = Column(String(10), default="pending", nullable=False)   # pending | declined
+    created_at = Column(DateTime, default=utcnow, nullable=False)    # when last (re)sent
+    responded_at = Column(DateTime, nullable=True)
+
+
 class Message(Base):
     __tablename__ = "messages"
 

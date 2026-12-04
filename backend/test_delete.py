@@ -29,6 +29,12 @@ def call(method, path, body=None, token=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
+def befriend(t1, id2, t2, id1):
+    """Friend requests: t1 (id1) asks id2, then t2 (id2) accepts."""
+    assert call("POST", f"/friends/{id2}", token=t1)[0] == 200
+    assert call("POST", f"/friends/requests/{id1}/accept", token=t2)[0] == 200
+
+
 def check(cond, label):
     print(("PASS " if cond else "FAIL ") + label)
     if not cond:
@@ -57,7 +63,7 @@ call("PUT", "/users/me/profile", {"gender": "Male", "major": "Law", "freeDays": 
 
 # ---- chat history with a friend ----
 ft = call("POST", "/auth/login", {"id": FRIEND, "password": "demo123"})[1]["access_token"]
-check(call("POST", f"/friends/{FRIEND}", token=tok)[0] == 200, "become friends")
+befriend(tok, FRIEND, ft, ME["id"])
 call("POST", f"/chat/{FRIEND}/messages", {"type": "text", "content": "hello from me"}, tok)
 call("POST", f"/chat/{ME['id']}/messages", {"type": "text", "content": "hello back"}, ft)
 call("POST", f"/chat/{FRIEND}/messages", {"type": "text", "content": "see you friday"}, tok)

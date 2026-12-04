@@ -62,7 +62,12 @@ def block(user_id: str, me: models.User = Depends(get_current_user), db: Session
     target = _student(db, user_id)
     if not db.get(models.Block, (me.id, target.id)):
         db.add(models.Block(blocker_id=me.id, blocked_id=target.id))
-        db.commit()
+    # Requests between the two go away (blocking someone also clears what they asked of you).
+    db.query(models.FriendRequest).filter(or_(
+        and_(models.FriendRequest.sender_id == me.id, models.FriendRequest.receiver_id == target.id),
+        and_(models.FriendRequest.sender_id == target.id, models.FriendRequest.receiver_id == me.id),
+    )).delete(synchronize_session=False)
+    db.commit()
     return {"message": f"You blocked {target.name}."}
 
 

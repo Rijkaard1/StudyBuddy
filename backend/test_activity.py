@@ -29,6 +29,12 @@ def call(method, path, body=None, token=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
+def befriend(t1, id2, t2, id1):
+    """Friend requests: t1 (id1) asks id2, then t2 (id2) accepts."""
+    assert call("POST", f"/friends/{id2}", token=t1)[0] == 200
+    assert call("POST", f"/friends/requests/{id1}/accept", token=t2)[0] == 200
+
+
 def check(cond, label):
     print(("PASS " if cond else "FAIL ") + label)
     if not cond:
@@ -95,8 +101,8 @@ check(call("GET", "/admin/activity")[0] == 401, "neither can anonymous visitors"
 # --- admin deletes a student ---
 VICTIM = {"id": "6566660001", "name": "Spam Account", "email": "spam.account@kbu.ac.th", "password": "secret1", "acceptedPrivacy": True}
 call("POST", "/auth/signup", VICTIM); vt = call("POST", "/auth/verify", {"id": VICTIM["id"], "code": "555555"})[1]["access_token"]
-call("POST", f"/friends/{NAT}", token=vt)
 nt = login(NAT)[1]["access_token"]
+befriend(vt, NAT, nt, VICTIM["id"])
 call("POST", f"/chat/{NAT}/messages", {"type": "text", "content": "buy my stuff"}, vt)
 call("POST", f"/admin/users/{VICTIM['id']}/suspend", {"days": 3}, adm)       # an earlier log entry about the victim
 call("POST", f"/admin/users/{VICTIM['id']}/unlock", None, adm)
