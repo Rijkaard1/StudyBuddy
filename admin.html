@@ -15,7 +15,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=16">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -65,6 +65,7 @@
   <main class="admin-main">
     <div class="admin-tabs" role="tablist">
       <button class="admin-tab active" data-view="users" role="tab">Users</button>
+      <button class="admin-tab" data-view="reports" role="tab">Reports <span id="reports-badge" class="tab-badge hidden">0</span></button>
       <button class="admin-tab" data-view="activity" role="tab">Activity log</button>
     </div>
 
@@ -104,6 +105,19 @@
       </table>
       <div id="empty-state" class="empty-state hidden">No users match.</div>
     </div>
+    </div>
+
+    <div id="view-reports" class="hidden">
+      <div class="admin-toolbar">
+        <select id="reports-filter">
+          <option value="open">Open reports</option>
+          <option value="handled">Handled</option>
+          <option value="all">All</option>
+        </select>
+        <span class="muted-small" style="align-self:center">Reports are kept for one year. Each includes the last 10 messages of the chat.</span>
+      </div>
+      <div id="reports-list" class="reports-list"></div>
+      <div id="reports-empty" class="empty-state hidden">No reports here.</div>
     </div>
 
     <div id="view-activity" class="hidden">
@@ -179,7 +193,7 @@
   </div>
 </div>
 
-<script src="config.js?v=14"></script>
-<script src="admin.js?v=14"></script>
+<script src="config.js?v=16"></script>
+<script src="admin.js?v=16"></script>
 </body>
 </html>

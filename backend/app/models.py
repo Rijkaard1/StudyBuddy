@@ -114,3 +114,28 @@ class ActivityLog(Base):
     target_id = Column(String(32), nullable=True, index=True)
     target_name = Column(String(120), default="", nullable=False)
     details = Column(String(200), default="", nullable=False)
+
+
+class Block(Base):
+    """blocker_id has blocked blocked_id: they are hidden from each other (see safety.py)."""
+    __tablename__ = "blocks"
+
+    blocker_id = Column(String(32), primary_key=True)
+    blocked_id = Column(String(32), primary_key=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class Report(Base):
+    """A student reporting another student to the administrator."""
+    __tablename__ = "reports"
+
+    id = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    reporter_id = Column(String(32), nullable=False, index=True)
+    target_id = Column(String(32), nullable=False, index=True)
+    reason = Column(String(30), nullable=False)
+    note = Column(String(500), default="", nullable=False)
+    evidence = Column(Text, default="[]", nullable=False)        # JSON: the last 10 chat messages
+    status = Column(String(12), default="open", nullable=False)  # open | resolved | dismissed
+    created_at = Column(DateTime, default=utcnow, nullable=False, index=True)
+    handled_at = Column(DateTime, nullable=True)
+    handled_by = Column(String(32), nullable=True)

@@ -37,5 +37,6 @@ def record(db: Session, action: str, actor: Who = None, target: Who = None, deta
 def purge_old(db: Session) -> int:
     cutoff = models.utcnow() - RETENTION
     n = db.query(models.ActivityLog).filter(models.ActivityLog.created_at < cutoff).delete(synchronize_session=False)
+    db.query(models.Report).filter(models.Report.created_at < cutoff).delete(synchronize_session=False)
     db.commit()
     return n

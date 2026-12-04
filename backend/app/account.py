@@ -38,6 +38,11 @@ def erase_account(db: Session, user: models.User) -> str:
     db.query(models.ChatPenalty).filter(models.ChatPenalty.user_id == old).delete(synchronize_session=False)
     db.query(models.VerificationCode).filter(models.VerificationCode.user_id == old).delete(synchronize_session=False)
     db.query(models.Consent).filter(models.Consent.user_id == old).delete(synchronize_session=False)
+    # Blocks involving them are removed. Reports ABOUT them are removed (nothing left to act on);
+    # reports they filed stay, now pointing at the anonymous placeholder.
+    db.query(models.Block).filter(or_(models.Block.blocker_id == old, models.Block.blocked_id == old)).delete(synchronize_session=False)
+    db.query(models.Report).filter(models.Report.target_id == old).delete(synchronize_session=False)
+    db.query(models.Report).filter(models.Report.reporter_id == old).update({"reporter_id": new}, synchronize_session=False)
     # The activity log must not keep a deleted student's name or ID either.
     db.query(models.ActivityLog).filter(models.ActivityLog.target_id == old).update(
         {"target_id": new, "target_name": "Deleted student"}, synchronize_session=False)

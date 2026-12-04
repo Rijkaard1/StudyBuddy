@@ -15,7 +15,8 @@
   let users = [];
   let serverOffset = 0;                    // serverTime - clientTime, to keep "x ago" accurate
   let refreshTimer = null;
-  let pending = null;                      // user the open modal acts on
+  let pending = null;
+  let pendingReport = null;       // set when Suspend / Terminate was started from a report                      // user the open modal acts on
 
   /* ------------------------------ helpers ------------------------------ */
 
@@ -128,7 +129,7 @@
     await load();
     showScreen("admin-dashboard");
     clearInterval(refreshTimer);
-    refreshTimer = setInterval(() => (currentView === "users" ? load() : loadActivity(true)).catch(() => {}), REFRESH_MS);
+    refreshTimer = setInterval(() => refreshCurrent().catch(() => {}), REFRESH_MS);
   }
 
   async function load() {
@@ -139,6 +140,7 @@
     $("#stat-online").textContent = data.summary.online;
     $("#stat-suspended").textContent = data.summary.suspended;
     $("#stat-terminated").textContent = data.summary.terminated;
+    setReportsBadge(data.summary.reportsOpen);
     $("#updated-at").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     render();
   }
@@ -218,21 +220,94 @@
   $("#user-search").addEventListener("input", render);
   $("#status-filter").addEventListener("change", render);
   $("#refresh-btn").addEventListener("click", () =>
-    (currentView === "users" ? load() : loadActivity(true))
+    refreshCurrent()
       .then(() => toast("Refreshed.", "success")).catch((e) => toast(e.message, "warn")));
+
+  /* -------------------------------- reports -------------------------------- */
+
+  function setReportsBadge(n) {
+    const b = $("#reports-badge");
+    b.textContent = n;
+    b.classList.toggle("hidden", !n);
+  }
+
+  function reportCard(r) {
+    const open = r.status === "open";
+    const evidence = r.evidence.length
+      ? `<details class="report-evidence"><summary>View the last ${r.evidence.length} messages</summary><div class="evidence-list">` +
+        r.evidence.map((m) => `<div class="ev ${m.fromReporter ? "rep" : ""}"><small>${esc(m.fromReporter ? r.reporterName : r.targetName)} &middot; ${esc(fmtDate(m.at))}</small>${esc(m.text)}</div>`).join("") +
+        `</div></details>` : `<div class="muted-small" style="margin-top:8px">No messages were attached.</div>`;
+    const flag = r.otherReporters ? `<span class="report-flag">${r.otherReporters} other student${r.otherReporters > 1 ? "s" : ""} also reported them</span>` : "";
+    const status = open ? "" : `<span class="badge ${r.status === "dismissed" ? "badge-grey" : "badge-ok"}">${r.status === "dismissed" ? "Dismissed" : "Resolved"}</span>`;
+    const targetState = r.targetStatus !== "active" ? ` <span class="badge badge-${r.targetStatus === "terminated" ? "terminated" : r.targetStatus === "suspended" ? "suspended" : "grey"}">${esc(r.targetStatus)}</span>` : "";
+    const actions = open ? `<div class="report-actions">
+        <button class="btn btn-outline btn-small" data-ract="dismiss" data-id="${r.id}">Dismiss</button>
+        <button class="btn btn-outline btn-small" data-ract="resolve" data-id="${r.id}">Mark resolved</button>
+        <button class="btn btn-outline btn-small" data-ract="suspend" data-id="${r.id}">Suspend&hellip;</button>
+        <button class="btn btn-ghost-danger btn-small" data-ract="terminate" data-id="${r.id}">Terminate&hellip;</button></div>` : "";
+    return `<div class="report-card ${open ? "" : "handled"}">
+      <div class="report-head"><span class="badge badge-reason">${esc(r.reasonLabel)}</span>${status}
+        <span class="report-meta">Report #${r.id} &middot; ${esc(fmtDate(r.at))} (${esc(ago(r.at))})</span></div>
+      <div class="report-people"><b>${esc(r.reporterName)}</b> reported <b>${esc(r.targetName)}</b>${targetState}${flag}</div>
+      ${r.note ? `<div class="report-note">${esc(r.note)}</div>` : ""}
+      ${evidence}${actions}
+    </div>`;
+  }
+
+  let reportsCache = [];
+  async function loadReports() {
+    const data = await api(`/admin/reports?status=${encodeURIComponent($("#reports-filter").value)}`);
+    reportsCache = data.reports;
+    $("#reports-list").innerHTML = data.reports.map(reportCard).join("");
+    $("#reports-empty").classList.toggle("hidden", data.reports.length > 0);
+    setReportsBadge(data.openCount);
+    $("#updated-at").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
+  $("#reports-filter").addEventListener("change", () => loadReports().catch((e) => toast(e.message, "warn")));
+
+  async function handleReport(r, action, days) {
+    try {
+      await api(`/admin/reports/${r.id}/handle`, { method: "POST", body: { action, days: days ?? null } });
+      toast({ dismiss: "Report dismissed.", resolve: "Report marked resolved.", suspend: `${r.targetName} suspended.`, terminate: `${r.targetName} terminated.` }[action], "success");
+      await loadReports();
+    } catch (err) {
+      toast(err.message, "warn");
+    }
+  }
+
+  $("#reports-list").addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-ract]");
+    if (!btn) return;
+    const r = reportsCache.find((x) => String(x.id) === btn.dataset.id);
+    if (!r) return;
+    const act = btn.dataset.ract;
+    if (act === "dismiss" || act === "resolve") return handleReport(r, act);
+    pending = { id: r.targetId, name: r.targetName };      // reuse the Suspend / Terminate dialogs
+    pendingReport = r;
+    if (act === "suspend") {
+      $("#suspend-target").textContent = `${r.targetName} (${r.targetId}) - report #${r.id}`;
+      $$("#duration-options .day-chip").forEach((c, i) => c.classList.toggle("selected", i === 0));
+      $("#suspend-modal").classList.remove("hidden");
+    } else {
+      $("#terminate-target").textContent = `${r.targetName} (${r.targetId}) - report #${r.id}`;
+      $("#terminate-modal").classList.remove("hidden");
+    }
+  });
 
   /* ------------------------------ activity log ------------------------------ */
 
   let currentView = "users";
+  const refreshCurrent = () =>
+    currentView === "activity" ? loadActivity(true) : currentView === "reports" ? loadReports() : load();
   let activityOldest = 0;
 
   $$(".admin-tab").forEach((tab) => tab.addEventListener("click", () => {
     currentView = tab.dataset.view;
     $$(".admin-tab").forEach((t) => t.classList.toggle("active", t === tab));
     $("#view-users").classList.toggle("hidden", currentView !== "users");
+    $("#view-reports").classList.toggle("hidden", currentView !== "reports");
     $("#view-activity").classList.toggle("hidden", currentView !== "activity");
-    if (currentView === "activity") loadActivity(true).catch((e) => toast(e.message, "warn"));
-    else load().catch(() => {});
+    refreshCurrent().catch((e) => toast(e.message, "warn"));
   }));
   $("#activity-filter").addEventListener("change", () => loadActivity(true).catch((e) => toast(e.message, "warn")));
   $("#activity-more").addEventListener("click", () => loadActivity(false).catch((e) => toast(e.message, "warn")));
@@ -242,6 +317,8 @@
     reactivate:         ["Reactivated",        "badge-ok"],
     terminate:          ["Terminated",         "badge-terminated"],
     unlock:             ["Unlocked",           "badge-info"],
+    report_dismiss:     ["Report dismissed",   "badge-grey"],
+    report_resolve:     ["Report resolved",    "badge-ok"],
     delete_user:        ["Account deleted",    "badge-terminated"],
     admin_login:        ["Admin sign-in",      "badge-grey"],
     admin_login_failed: ["Failed admin sign-in", "badge-locked"],
@@ -322,18 +399,21 @@
   function closeModals() {
     $$(".modal-overlay").forEach((m) => m.classList.add("hidden"));
     pending = null;
+    pendingReport = null;
   }
 
   $("#confirm-suspend").addEventListener("click", () => {
     if (!pending) return;
     const days = $("#duration-options .selected").dataset.days;
     const u = pending;
+    if (pendingReport) { const r = pendingReport; closeModals(); return handleReport(r, "suspend", days ? Number(days) : null); }
     run(`/admin/users/${encodeURIComponent(u.id)}/suspend`, { days: days ? Number(days) : null }, `${u.name} suspended.`);
   });
 
   $("#confirm-terminate").addEventListener("click", () => {
     if (!pending) return;
     const u = pending;
+    if (pendingReport) { const r = pendingReport; closeModals(); return handleReport(r, "terminate"); }
     run(`/admin/users/${encodeURIComponent(u.id)}/terminate`, {}, `${u.name} terminated.`);
   });
 

@@ -50,6 +50,7 @@
   const state = {
     users: {},          // id -> user object (includes seed + signed-up users)
     currentUserId: null,
+    directory: new Set(), // ids the server currently lists in search (blocked people are left out)
     friends: [],        // friends from the backend (with lastMessage)
     friendIds: new Set(),
     activeChatFriendId: null,
@@ -198,6 +199,7 @@
     state.currentUserId = null;
     state.activeChatFriendId = null;
     state.users = {};            // forget everyone seen by the previous login
+    state.directory = new Set();
     state.friends = [];
     state.friendIds = new Set();
     stopPolling();
@@ -272,7 +274,7 @@
     $("#topbar-name").textContent = user.name.split(" ")[0];
     populateFilterOptions();
     try {
-      (await api("/users")).forEach(remember);
+      await refreshDirectory();
       await refreshFriends();
     } catch (err) {
       toast(err.message, "warn");
@@ -776,7 +778,14 @@
      ========================================================================= */
 
   function getAllOtherUsers() {
-    return Object.values(state.users).filter((u) => u.id !== state.currentUserId && u.verified);
+    return Object.values(state.users).filter((u) => u.id !== state.currentUserId && u.verified && state.directory.has(u.id));
+  }
+
+  // Re-read who is visible (after blocking or unblocking, or coming back from chat).
+  async function refreshDirectory() {
+    const list = await api("/users");
+    list.forEach(remember);
+    state.directory = new Set(list.map((u) => u.id));
   }
 
   function populateFilterOptions() {
@@ -882,7 +891,7 @@
   $("#chat-back-btn").addEventListener("click", () => {
     stopPolling();
     showScreen("screen-main");
-    refreshFriends().then(() => renderResults(getAllOtherUsers())).catch(() => {});
+    Promise.all([refreshFriends(), refreshDirectory()]).then(() => renderResults(getAllOtherUsers())).catch(() => {});
   });
 
   // Phones show one pane at a time: this goes back from a conversation to the list.
@@ -933,6 +942,11 @@
       const data = await api(`/chat/poll?${q}`);
       if (!pollTimer) return;                       // left the chat while waiting
       applyFriends(data.friends);
+      if (state.activeChatFriendId && !state.friendIds.has(state.activeChatFriendId)) {
+        toast("This chat is no longer available.", "info");   // e.g. the other student blocked you
+        leaveChat();
+        return;
+      }
       renderFriendsList();
       applyChatAvailability();
       if (friendId === state.activeChatFriendId) data.messages.forEach(appendMessage);
@@ -948,6 +962,8 @@
   function applyChatAvailability() {
     const friend = state.users[state.activeChatFriendId];
     const gone = !!(friend && friend.deleted);
+    $("#chat-menu-wrap").classList.toggle("hidden", !friend || gone);   // Block / Report need a real person
+    if (!friend || gone) $("#chat-menu").classList.add("hidden");
     $("#deleted-banner").classList.toggle("hidden", !gone);
     if (gone) {
       [$("#chat-input"), $("#send-btn"), $("#voice-btn"), $("#emoji-btn"), $("#gif-btn")].forEach((c) => (c.disabled = true));
@@ -987,6 +1003,22 @@
       item.addEventListener("click", () => selectChatFriend(friend.id));
       wrap.appendChild(item);
     });
+  }
+
+  // Close the open conversation and go back to "Select a chat".
+  function leaveChat() {
+    state.activeChatFriendId = null;
+    lastMsgId = 0;
+    shownIds = new Set();
+    $("#chat-layout").classList.remove("chat-open");
+    $("#chat-body").classList.add("hidden");
+    $("#chat-empty").classList.remove("hidden");
+    $("#chat-messages").innerHTML = "";
+    $("#chat-partner-name").textContent = "Select a chat";
+    $("#chat-partner-status").textContent = "";
+    $("#chat-partner-avatar").src = AVATAR_FALLBACK;
+    applyChatAvailability();
+    renderFriendsList();
   }
 
   async function selectChatFriend(friendId) {
@@ -1128,6 +1160,106 @@
   }
   $("#send-btn").addEventListener("click", sendCurrentText);
   $("#chat-input").addEventListener("keydown", (e) => { if (e.key === "Enter") sendCurrentText(); });
+
+  /* ---------------------------- Block, report, unblock --------------------------- */
+
+  $("#chat-menu-btn").addEventListener("click", (e) => { e.stopPropagation(); $("#chat-menu").classList.toggle("hidden"); });
+  document.addEventListener("click", () => $("#chat-menu").classList.add("hidden"));
+
+  // Block
+  $("#menu-block").addEventListener("click", () => {
+    const f = state.users[state.activeChatFriendId];
+    if (!f) return;
+    $("#block-title").textContent = `Block ${f.name}?`;
+    $("#block-error").textContent = "";
+    $("#block-modal").classList.remove("hidden");
+  });
+  const closeBlock = () => $("#block-modal").classList.add("hidden");
+  $("#close-block").addEventListener("click", closeBlock);
+  $("#cancel-block-btn").addEventListener("click", closeBlock);
+  $("#confirm-block-btn").addEventListener("click", async () => {
+    const f = state.users[state.activeChatFriendId];
+    if (!f) return;
+    const btn = $("#confirm-block-btn");
+    setBusy(btn, true);
+    try {
+      await api(`/blocks/${encodeURIComponent(f.id)}`, { method: "POST" });
+      closeBlock();
+      leaveChat();
+      await Promise.all([refreshFriends(), refreshDirectory()]);
+      renderFriendsList();
+      toast(`${f.name} is blocked. You can unblock them from your profile.`, "success", 6000);
+    } catch (err) {
+      $("#block-error").textContent = err.message;
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+
+  // Report
+  $("#menu-report").addEventListener("click", () => {
+    const f = state.users[state.activeChatFriendId];
+    if (!f) return;
+    $("#report-title").textContent = `Report ${f.name}`;
+    $("#report-form").reset();
+    $("#report-error").textContent = "";
+    $("#report-modal").classList.remove("hidden");
+  });
+  const closeReport = () => $("#report-modal").classList.add("hidden");
+  $("#close-report").addEventListener("click", closeReport);
+  $("#cancel-report-btn").addEventListener("click", closeReport);
+  $("#report-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = state.users[state.activeChatFriendId];
+    const reason = (document.querySelector('input[name="report-reason"]:checked') || {}).value;
+    if (!f) return;
+    if (!reason) { $("#report-error").textContent = "Please choose a reason."; return; }
+    const btn = $("#send-report-btn");
+    setBusy(btn, true);
+    try {
+      await api("/reports", { method: "POST", body: { targetId: f.id, reason, note: $("#report-note").value } });
+      closeReport();
+      toast("Report sent. The administrator will look at it.", "success", 6000);
+    } catch (err) {
+      $("#report-error").textContent = err.message;
+    } finally {
+      setBusy(btn, false);
+    }
+  });
+
+  // Blocked students (unblock)
+  async function renderBlockedList() {
+    const box = $("#blocked-list");
+    let list = [];
+    try { list = await api("/blocks"); } catch (err) { box.innerHTML = `<div class="blocked-empty">${escapeHtml(err.message)}</div>`; return; }
+    if (!list.length) { box.innerHTML = `<div class="blocked-empty">You haven't blocked anyone.</div>`; return; }
+    box.innerHTML = "";
+    list.forEach((u) => {
+      remember(u);
+      const row = document.createElement("div");
+      row.className = "blocked-row";
+      row.innerHTML = `<img src="${escapeHtml(u.avatar || AVATAR_FALLBACK)}" alt=""><span class="b-name">${escapeHtml(u.name)}</span>
+        <button class="btn btn-outline btn-small" type="button">Unblock</button>`;
+      row.querySelector("button").addEventListener("click", async (ev) => {
+        ev.currentTarget.disabled = true;
+        try {
+          await api(`/blocks/${encodeURIComponent(u.id)}`, { method: "DELETE" });
+          toast(`${u.name} is unblocked.`, "success");
+          await Promise.all([refreshFriends(), refreshDirectory()]);
+          renderResults(getAllOtherUsers());
+          renderBlockedList();
+        } catch (err) { toast(err.message, "warn"); ev.currentTarget.disabled = false; }
+      });
+      box.appendChild(row);
+    });
+  }
+  $("#open-blocked").addEventListener("click", () => {
+    $("#profile-modal").classList.add("hidden");
+    $("#blocked-list").innerHTML = "";
+    $("#blocked-modal").classList.remove("hidden");
+    renderBlockedList();
+  });
+  $("#close-blocked").addEventListener("click", () => $("#blocked-modal").classList.add("hidden"));
 
   /* ------------------------------- Emoji picker --------------------------- */
 

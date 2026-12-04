@@ -1,5 +1,6 @@
 import datetime as dt
-from typing import Optional
+import json
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -58,6 +59,7 @@ def list_all_users(admin: models.User = Depends(require_admin), db: Session = De
             "suspended": sum(r["status"] == "suspended" for r in rows),
             "terminated": sum(r["status"] == "terminated" for r in rows),
             "locked": sum(r["loginLocked"] for r in rows),
+            "reportsOpen": db.query(models.Report).filter(models.Report.status == "open").count(),
         },
         "users": rows,
     }
@@ -119,7 +121,7 @@ def delete_user(user_id: str, p: DeleteUserIn, admin: models.User = Depends(requ
 
 
 ACTION_GROUPS = {
-    "admin": ["suspend", "reactivate", "terminate", "unlock", "delete_user"],
+    "admin": ["suspend", "reactivate", "terminate", "unlock", "delete_user", "report_dismiss", "report_resolve"],
     "signins": ["admin_login", "admin_login_failed"],
     "security": ["locked_out", "self_delete"],
 }
@@ -153,3 +155,86 @@ def activity_log(
         "hasMore": len(rows) > limit,
         "retentionDays": activity.RETENTION.days,
     }
+
+
+# ------------------------------- reports from students -------------------------------
+
+REASON_LABELS = {"spam": "Spam", "harassment": "Bullying or harassment", "inappropriate": "Inappropriate content",
+                 "fake": "Fake account", "other": "Other"}
+
+
+class HandleReportIn(BaseModel):
+    action: Literal["dismiss", "resolve", "suspend", "terminate"]
+    days: Optional[int] = Field(default=None, ge=1, le=3650)
+
+
+def _report_row(r: models.Report, db: Session) -> dict:
+    reporter, target = db.get(models.User, r.reporter_id), db.get(models.User, r.target_id)
+    others = db.query(models.Report.reporter_id).filter(
+        models.Report.target_id == r.target_id, models.Report.status == "open",
+        models.Report.reporter_id != r.reporter_id).distinct().count()
+    return {
+        "id": r.id, "at": iso(r.created_at), "status": r.status, "handledAt": iso(r.handled_at),
+        "reason": r.reason, "reasonLabel": REASON_LABELS.get(r.reason, r.reason), "note": r.note,
+        "reporterId": r.reporter_id, "reporterName": reporter.name if reporter else "Deleted student",
+        "targetId": r.target_id, "targetName": target.name if target else "Deleted student",
+        "targetStatus": target.status if target else "deleted",
+        "otherReporters": others,                     # different students with an open report on the same person
+        "evidence": json.loads(r.evidence or "[]"),
+    }
+
+
+@router.get("/reports")
+def list_reports(
+    status: str = "open",
+    admin: models.User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    q = db.query(models.Report)
+    if status == "open":
+        q = q.filter(models.Report.status == "open")
+    elif status == "handled":
+        q = q.filter(models.Report.status != "open")
+    elif status != "all":
+        raise HTTPException(422, "Unknown filter.")
+    rows = q.order_by(models.Report.id.desc()).limit(200).all()
+    return {
+        "reports": [_report_row(r, db) for r in rows],
+        "openCount": db.query(models.Report).filter(models.Report.status == "open").count(),
+    }
+
+
+@router.post("/reports/{report_id}/handle")
+def handle_report(report_id: int, p: HandleReportIn, admin: models.User = Depends(require_admin), db: Session = Depends(get_db)):
+    rep = db.get(models.Report, report_id)
+    if not rep:
+        raise HTTPException(404, "Report not found.")
+    if rep.status != "open":
+        raise HTTPException(400, "This report has already been handled.")
+    target = db.get(models.User, rep.target_id)
+    label = f"report #{rep.id}: {REASON_LABELS.get(rep.reason, rep.reason)}"
+    now = models.utcnow()
+
+    if p.action in ("suspend", "terminate"):
+        if not target or target.role != "student":
+            raise HTTPException(400, "This student no longer exists.")
+        if target.status == "terminated":
+            raise HTTPException(400, "This student is already terminated.")
+        if p.action == "suspend":
+            target.status = "suspended"
+            target.suspended_until = (now + dt.timedelta(days=p.days)) if p.days else None
+            detail = (f"{p.days} day{'s' if p.days != 1 else ''}" if p.days else "until lifted") + f" (from {label})"
+        else:
+            target.status, target.suspended_until = "terminated", None
+            detail = f"from {label}"
+        # Everything open about this student is dealt with by this action.
+        for r in db.query(models.Report).filter(models.Report.target_id == rep.target_id, models.Report.status == "open").all():
+            r.status, r.handled_at, r.handled_by = "resolved", now, admin.id
+        db.commit()
+        activity.record(db, p.action, admin, target, detail)
+    else:
+        rep.status = "dismissed" if p.action == "dismiss" else "resolved"
+        rep.handled_at, rep.handled_by = now, admin.id
+        db.commit()
+        activity.record(db, "report_dismiss" if p.action == "dismiss" else "report_resolve", admin, target, label)
+    return {"message": "Report handled.", "openCount": db.query(models.Report).filter(models.Report.status == "open").count()}
