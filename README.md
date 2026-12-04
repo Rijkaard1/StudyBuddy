@@ -32,6 +32,8 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - See who is locked out after too many wrong passwords, and unlock them early
 - Terminate a user, and reactivate suspended or terminated users
 - Search users and filter by status
+- Delete an account (type the Student ID to confirm); chats stay for friends as "Deleted student"
+- **Activity log** tab: admin actions (suspend, reactivate, terminate, unlock, delete), admin sign-ins (including failed ones), lockouts and self-deletions. Filterable, newest first, kept for 1 year. A deleted student's name and ID are scrubbed from it too
 - Suspended and terminated users cannot log in, and are blocked on their next action if already logged in
 
 ## Project structure
@@ -49,11 +51,12 @@ backend/                          FastAPI backend
   app/codes.py, emailer.py        Verification codes and sending them by email
   app/throttle.py, netutil.py     Login attempt limits and finding the visitor's real IP
   app/account.py                  Deleting an account (erase + anonymise)
+  app/activity.py                 Activity log (admin actions and security events)
   app/admin.py                    Admin endpoints
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py, test_activity.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -101,6 +104,7 @@ venv\Scripts\python test_throttle.py http://127.0.0.1:8004   # login limits, sam
 venv\Scripts\python test_throttle_unit.py   # limit rules that need many IP addresses
 venv\Scripts\python test_profile.py http://127.0.0.1:8005   # profile editing, needs a throwaway database
 venv\Scripts\python test_delete.py http://127.0.0.1:8006 test_delete.db   # account deletion and privacy consent (throwaway database + test admin)
+venv\Scripts\python test_activity.py http://127.0.0.1:8007 test_activity.db   # admin delete + activity log (throwaway database + test admin)
 ```
 
 ## Deployment

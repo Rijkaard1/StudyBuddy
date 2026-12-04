@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from . import models, security
+from . import activity, models, security
 from .database import Base, SessionLocal, engine
 from .admin import router as admin_router
 from .chat import router as chat_router
@@ -73,6 +73,11 @@ async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
     seed_demo_users()
     ensure_admin()
+    db = SessionLocal()
+    try:
+        activity.purge_old(db)           # drop activity-log entries older than a year
+    finally:
+        db.close()
     yield
 
 

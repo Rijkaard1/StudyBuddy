@@ -100,3 +100,17 @@ class Consent(Base):
     user_id = Column(String(32), primary_key=True)
     version = Column(String(20), nullable=False)
     accepted_at = Column(DateTime, default=utcnow, nullable=False)
+
+
+class ActivityLog(Base):
+    """Admin actions and security events (see activity.py)."""
+    __tablename__ = "activity_log"
+
+    id = Column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
+    created_at = Column(DateTime, default=utcnow, nullable=False, index=True)
+    actor_id = Column(String(32), nullable=True)
+    actor_name = Column(String(120), default="", nullable=False)
+    action = Column(String(30), nullable=False, index=True)
+    target_id = Column(String(32), nullable=True, index=True)
+    target_name = Column(String(120), default="", nullable=False)
+    details = Column(String(200), default="", nullable=False)

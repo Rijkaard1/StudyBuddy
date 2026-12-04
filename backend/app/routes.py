@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from . import account, codes, models, schemas, security, throttle
+from . import account, activity, codes, models, schemas, security, throttle
 from .netutil import client_ip
 from .database import get_db
 from .deps import account_block_reason, get_current_user, user_out
@@ -86,13 +86,19 @@ def login(p: schemas.LoginIn, request: Request, db: Session = Depends(get_db)):
     user = db.get(models.User, account)
     if not user or not security.verify_password(p.password, user.password_hash):
         res = throttle.register_failure(db, account, ip)
+        if user and user.role == "admin":
+            activity.record(db, "admin_login_failed", user, None, f"wrong password from {ip}")
         if res["locked"]:
+            if user:
+                activity.record(db, "locked_out", None, user, f"locked {res['locked'] // 60} min after too many wrong passwords")
             raise HTTPException(429, {"message": f"Too many attempts. Try again in {_fmt_wait(res['locked'])}.",
                                       "retryAfter": res["locked"]})
         left = res["attemptsLeft"]
         raise HTTPException(401, {"message": f"Incorrect Student ID or password. {left} attempt{'s' if left != 1 else ''} left.",
                                   "attemptsLeft": left})
     throttle.register_success(db, account, ip)
+    if user.role == "admin":
+        activity.record(db, "admin_login", user, None, f"from {ip}")
     if not user.is_verified:
         raise HTTPException(403, "This account has not been verified yet. Please sign up again.")
     reason = account_block_reason(user, db)
@@ -209,5 +215,7 @@ def delete_my_account(
         left = res["attemptsLeft"]
         raise HTTPException(401, {"message": f"Incorrect password. {left} attempt{'s' if left != 1 else ''} left.",
                                   "attemptsLeft": left, "wrongPassword": True})
-    account.erase_account(db, user)
+    placeholder = account.erase_account(db, user)
+    activity.record(db, "self_delete", (placeholder, "Deleted student"), (placeholder, "Deleted student"),
+                    "Student deleted their own account")
     return {"message": "Your account has been deleted."}

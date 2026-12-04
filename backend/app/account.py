@@ -38,6 +38,11 @@ def erase_account(db: Session, user: models.User) -> str:
     db.query(models.ChatPenalty).filter(models.ChatPenalty.user_id == old).delete(synchronize_session=False)
     db.query(models.VerificationCode).filter(models.VerificationCode.user_id == old).delete(synchronize_session=False)
     db.query(models.Consent).filter(models.Consent.user_id == old).delete(synchronize_session=False)
+    # The activity log must not keep a deleted student's name or ID either.
+    db.query(models.ActivityLog).filter(models.ActivityLog.target_id == old).update(
+        {"target_id": new, "target_name": "Deleted student"}, synchronize_session=False)
+    db.query(models.ActivityLog).filter(models.ActivityLog.actor_id == old).update(
+        {"actor_id": new, "actor_name": "Deleted student"}, synchronize_session=False)
     db.query(models.LoginThrottle).filter(
         or_(
             (models.LoginThrottle.kind == "acct") & (models.LoginThrottle.key == old),
