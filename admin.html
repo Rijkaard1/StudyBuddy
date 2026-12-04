@@ -15,7 +15,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=14">
 <link rel="stylesheet" href="admin.css">
 </head>
 <body>
@@ -63,6 +63,12 @@
   </header>
 
   <main class="admin-main">
+    <div class="admin-tabs" role="tablist">
+      <button class="admin-tab active" data-view="users" role="tab">Users</button>
+      <button class="admin-tab" data-view="activity" role="tab">Activity log</button>
+    </div>
+
+    <div id="view-users">
     <div class="stat-grid">
       <div class="stat"><span class="stat-label">Total users</span><strong id="stat-total">–</strong></div>
       <div class="stat"><span class="stat-label"><i class="dot dot-on"></i> Active now</span><strong id="stat-online">–</strong></div>
@@ -98,6 +104,31 @@
       </table>
       <div id="empty-state" class="empty-state hidden">No users match.</div>
     </div>
+    </div>
+
+    <div id="view-activity" class="hidden">
+      <div class="admin-toolbar">
+        <select id="activity-filter">
+          <option value="">Everything</option>
+          <option value="admin">Admin actions</option>
+          <option value="signins">Admin sign-ins</option>
+          <option value="security">Lockouts and self-deletions</option>
+        </select>
+        <span class="muted-small" style="align-self:center">Entries are kept for one year, then removed automatically.</span>
+      </div>
+      <div class="table-wrap">
+        <table class="user-table activity-table">
+          <thead>
+            <tr><th>When</th><th>What</th><th>Who did it</th><th>Student</th><th>Details</th></tr>
+          </thead>
+          <tbody id="activity-rows"></tbody>
+        </table>
+        <div id="activity-empty" class="empty-state hidden">Nothing logged yet.</div>
+      </div>
+      <div style="text-align:center;margin-top:16px">
+        <button id="activity-more" class="btn btn-outline btn-small hidden">Load older entries</button>
+      </div>
+    </div>
   </main>
 </section>
 
@@ -118,6 +149,25 @@
   </div>
 </div>
 
+<!-- ============ DELETE USER MODAL ============ -->
+<div id="delete-modal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <button class="modal-close" data-close aria-label="Close">✕</button>
+    <h3 class="card-title">Delete this account?</h3>
+    <p id="delete-target" class="muted-text" style="margin-bottom:10px"></p>
+    <ul class="warn-list">
+      <li>Their profile, photo, email, friends and login are erased. <b>This can't be undone.</b></li>
+      <li>Messages they sent stay for the people who received them, shown as "Deleted student".</li>
+      <li>Their Student ID and email can sign up again as a new account.</li>
+    </ul>
+    <label class="field" style="margin-top:12px">
+      <span>Type the Student ID <b id="delete-id-hint"></b> to confirm</span>
+      <input id="delete-confirm" type="text" autocomplete="off" spellcheck="false">
+    </label>
+    <button id="confirm-delete" class="btn btn-danger btn-block" style="margin-top:16px" disabled>Delete account</button>
+  </div>
+</div>
+
 <!-- ============ TERMINATE MODAL ============ -->
 <div id="terminate-modal" class="modal-overlay hidden">
   <div class="modal-card">
@@ -129,7 +179,7 @@
   </div>
 </div>
 
-<script src="config.js?v=12"></script>
-<script src="admin.js?v=12"></script>
+<script src="config.js?v=14"></script>
+<script src="admin.js?v=14"></script>
 </body>
 </html>

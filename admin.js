@@ -128,7 +128,7 @@
     await load();
     showScreen("admin-dashboard");
     clearInterval(refreshTimer);
-    refreshTimer = setInterval(() => load().catch(() => {}), REFRESH_MS);
+    refreshTimer = setInterval(() => (currentView === "users" ? load() : loadActivity(true)).catch(() => {}), REFRESH_MS);
   }
 
   async function load() {
@@ -184,7 +184,9 @@
     const unlock = u.loginLocked
       ? `<button class="btn btn-outline btn-small btn-unlock" data-act="unlock" data-id="${id}">Unlock</button>`
       : `<button class="btn btn-outline btn-small btn-unlock" disabled title="This account isn't locked">Unlock</button>`;
-    return `<span class="row-actions">${unlock}${actionsBase(u)}</span>`;
+    const trash = `<button class="btn btn-ghost-danger btn-small btn-icon" data-act="delete" data-id="${id}" title="Delete this account" aria-label="Delete ${esc(u.name)}">` +
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14M10 11v6M14 11v6"/></svg></button>`;
+    return `<span class="row-actions">${unlock}${actionsBase(u)}${trash}</span>`;
   }
 
   function actionsBase(u) {
@@ -215,7 +217,68 @@
 
   $("#user-search").addEventListener("input", render);
   $("#status-filter").addEventListener("change", render);
-  $("#refresh-btn").addEventListener("click", () => load().then(() => toast("Refreshed.", "success")).catch((e) => toast(e.message, "warn")));
+  $("#refresh-btn").addEventListener("click", () =>
+    (currentView === "users" ? load() : loadActivity(true))
+      .then(() => toast("Refreshed.", "success")).catch((e) => toast(e.message, "warn")));
+
+  /* ------------------------------ activity log ------------------------------ */
+
+  let currentView = "users";
+  let activityOldest = 0;
+
+  $$(".admin-tab").forEach((tab) => tab.addEventListener("click", () => {
+    currentView = tab.dataset.view;
+    $$(".admin-tab").forEach((t) => t.classList.toggle("active", t === tab));
+    $("#view-users").classList.toggle("hidden", currentView !== "users");
+    $("#view-activity").classList.toggle("hidden", currentView !== "activity");
+    if (currentView === "activity") loadActivity(true).catch((e) => toast(e.message, "warn"));
+    else load().catch(() => {});
+  }));
+  $("#activity-filter").addEventListener("change", () => loadActivity(true).catch((e) => toast(e.message, "warn")));
+  $("#activity-more").addEventListener("click", () => loadActivity(false).catch((e) => toast(e.message, "warn")));
+
+  const ACTIONS = {
+    suspend:            ["Suspended",          "badge-suspended"],
+    reactivate:         ["Reactivated",        "badge-ok"],
+    terminate:          ["Terminated",         "badge-terminated"],
+    unlock:             ["Unlocked",           "badge-info"],
+    delete_user:        ["Account deleted",    "badge-terminated"],
+    admin_login:        ["Admin sign-in",      "badge-grey"],
+    admin_login_failed: ["Failed admin sign-in", "badge-locked"],
+    locked_out:         ["Locked out",         "badge-locked"],
+    self_delete:        ["Deleted own account", "badge-grey"],
+  };
+
+  function activityRow(e) {
+    const [label, cls] = ACTIONS[e.action] || [e.action, "badge-grey"];
+    const who = e.actorName ? `${esc(e.actorName)}` : `<span class="cell-muted">System</span>`;
+    const deletedTarget = e.targetId && e.targetId.startsWith("deleted-");
+    const target = e.targetId
+      ? `${esc(e.targetName || "")}${deletedTarget ? "" : `<small>${esc(e.targetId)}</small>`}`
+      : `<span class="cell-muted">–</span>`;
+    return `<tr>
+      <td class="act-when">${esc(fmtDate(e.at))}<small>${esc(ago(e.at))}</small></td>
+      <td><span class="badge ${cls}">${esc(label)}</span></td>
+      <td class="act-who">${who}</td>
+      <td class="act-target">${target}</td>
+      <td class="cell-muted">${esc(e.details || "")}</td>
+    </tr>`;
+  }
+
+  async function loadActivity(reset) {
+    if (reset) activityOldest = 0;
+    const q = new URLSearchParams({ limit: "50" });
+    const group = $("#activity-filter").value;
+    if (group) q.set("group", group);
+    if (!reset && activityOldest) q.set("before", String(activityOldest));
+    const data = await api(`/admin/activity?${q}`);
+    const html = data.entries.map(activityRow).join("");
+    if (reset) $("#activity-rows").innerHTML = html; else $("#activity-rows").insertAdjacentHTML("beforeend", html);
+    if (data.entries.length) activityOldest = data.entries[data.entries.length - 1].id;
+    $("#activity-empty").classList.toggle("hidden", $("#activity-rows").children.length > 0);
+    $("#activity-more").classList.toggle("hidden", !data.hasMore);
+    $("#updated-at").textContent = "Updated " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  }
 
   /* ------------------------------ actions ------------------------------ */
 
@@ -232,6 +295,13 @@
     } else if (btn.dataset.act === "terminate") {
       $("#terminate-target").textContent = `${u.name} (${u.id})`;
       $("#terminate-modal").classList.remove("hidden");
+    } else if (btn.dataset.act === "delete") {
+      $("#delete-target").textContent = `${u.name} (${u.email})`;
+      $("#delete-id-hint").textContent = u.id;
+      $("#delete-confirm").value = "";
+      $("#confirm-delete").disabled = true;
+      $("#delete-modal").classList.remove("hidden");
+      $("#delete-confirm").focus();
     } else if (btn.dataset.act === "unlock") {
       run(`/admin/users/${encodeURIComponent(u.id)}/unlock`, {}, `${u.name} unlocked.`);
     } else {
@@ -265,6 +335,16 @@
     if (!pending) return;
     const u = pending;
     run(`/admin/users/${encodeURIComponent(u.id)}/terminate`, {}, `${u.name} terminated.`);
+  });
+
+  // The Delete button only unlocks when the exact Student ID has been typed.
+  $("#delete-confirm").addEventListener("input", () => {
+    $("#confirm-delete").disabled = !pending || $("#delete-confirm").value.trim() !== pending.id;
+  });
+  $("#confirm-delete").addEventListener("click", () => {
+    if (!pending || $("#delete-confirm").value.trim() !== pending.id) return;
+    const u = pending;
+    run(`/admin/users/${encodeURIComponent(u.id)}/delete`, { confirmId: u.id }, "Account deleted.");
   });
 
   async function run(path, body, okMsg) {

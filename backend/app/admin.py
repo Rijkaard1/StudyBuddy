@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import models, throttle
+from . import account, activity, models, throttle
 from .database import get_db
 from .deps import account_block_reason, iso, require_admin
 
@@ -71,6 +71,7 @@ def suspend(user_id: str, p: SuspendIn, admin: models.User = Depends(require_adm
     user.status = "suspended"
     user.suspended_until = (models.utcnow() + dt.timedelta(days=p.days)) if p.days else None
     db.commit()
+    activity.record(db, "suspend", admin, user, f"{p.days} day{'s' if p.days != 1 else ''}" if p.days else "until lifted")
     return _row(user, models.utcnow())
 
 
@@ -79,6 +80,7 @@ def reactivate(user_id: str, admin: models.User = Depends(require_admin), db: Se
     user = _target(db, admin, user_id)
     user.status, user.suspended_until = "active", None
     db.commit()
+    activity.record(db, "reactivate", admin, user)
     return _row(user, models.utcnow())
 
 
@@ -87,6 +89,7 @@ def terminate(user_id: str, admin: models.User = Depends(require_admin), db: Ses
     user = _target(db, admin, user_id)
     user.status, user.suspended_until = "terminated", None
     db.commit()
+    activity.record(db, "terminate", admin, user)
     return _row(user, models.utcnow())
 
 
@@ -95,4 +98,58 @@ def unlock(user_id: str, admin: models.User = Depends(require_admin), db: Sessio
     """Clear the 'too many wrong passwords' lock on an account."""
     user = _target(db, admin, user_id)
     throttle.unlock_account(db, user.id)
+    activity.record(db, "unlock", admin, user)
     return _row(user, models.utcnow(), throttle.locked_accounts(db))
+
+
+class DeleteUserIn(BaseModel):
+    confirmId: str
+
+
+@router.post("/users/{user_id}/delete")
+def delete_user(user_id: str, p: DeleteUserIn, admin: models.User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Delete a student's account (same as the student deleting it themselves: chats stay as 'Deleted student')."""
+    user = _target(db, admin, user_id)
+    if p.confirmId.strip() != user.id:
+        raise HTTPException(400, "Type the student's ID exactly to confirm.")
+    placeholder = account.erase_account(db, user)
+    # Only the anonymous placeholder is logged, so the deleted student's details really are gone.
+    activity.record(db, "delete_user", admin, (placeholder, "Deleted student"), "Deleted by an admin")
+    return {"message": "Account deleted."}
+
+
+ACTION_GROUPS = {
+    "admin": ["suspend", "reactivate", "terminate", "unlock", "delete_user"],
+    "signins": ["admin_login", "admin_login_failed"],
+    "security": ["locked_out", "self_delete"],
+}
+
+
+@router.get("/activity")
+def activity_log(
+    group: Optional[str] = None,
+    before: int = 0,
+    limit: int = 50,
+    admin: models.User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Newest first. `before` = id of the oldest entry already shown, to load more."""
+    activity.purge_old(db)
+    limit = max(1, min(limit, 200))
+    q = db.query(models.ActivityLog)
+    if group:
+        if group not in ACTION_GROUPS:
+            raise HTTPException(422, "Unknown filter.")
+        q = q.filter(models.ActivityLog.action.in_(ACTION_GROUPS[group]))
+    if before > 0:
+        q = q.filter(models.ActivityLog.id < before)
+    rows = q.order_by(models.ActivityLog.id.desc()).limit(limit + 1).all()
+    return {
+        "entries": [{
+            "id": r.id, "at": iso(r.created_at), "action": r.action,
+            "actorId": r.actor_id, "actorName": r.actor_name,
+            "targetId": r.target_id, "targetName": r.target_name, "details": r.details,
+        } for r in rows[:limit]],
+        "hasMore": len(rows) > limit,
+        "retentionDays": activity.RETENTION.days,
+    }
