@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>StudyBuddy project tracker</title>
+<style>
+@page { size: A4; margin: 16mm 16mm 18mm 16mm;
+  @bottom-left { content: 'StudyBuddy - project tracker'; font: 8pt Arial; color: #6b6b85; }
+  @bottom-right { content: 'Page ' counter(page); font: 8pt Arial; color: #6b6b85; } }
+body { font-family: Arial, Helvetica, sans-serif; color: #1c1c2e; font-size: 9pt; line-height: 1.3; }
+.wm { position: fixed; left: 50%; top: 50%; width: 120mm; margin-left: -60mm; margin-top: -60mm; opacity: .07; z-index: -1; }
+h1 { font-size: 24pt; margin: 0 0 4px; } h1 span { color: #5B4BFF; }
+h2 { font-size: 16pt; margin: 18px 0 4px; page-break-after: avoid; }
+h3 { font-size: 11.5pt; color: #5B4BFF; margin: 14px 0 5px; page-break-after: avoid; }
+.sub { color: #6b6b85; font-size: 12pt; margin: 0 0 10px; } .muted { color: #6b6b85; }
+.pb { page-break-before: always; }
+table { width: 100%; border-collapse: collapse; margin: 4px 0 6px; border: 1px solid #e3e2f0; }
+th { background: #F0EFFF; text-align: left; padding: 5px 7px; font-size: 8.8pt; }
+td { padding: 4.5px 7px; border-top: 1px solid #e3e2f0; vertical-align: top; font-size: 8.8pt; }
+tr { page-break-inside: avoid; }
+.st { font-weight: bold; white-space: nowrap; width: 62px; } .done,.low { color: #12805C; } .todo,.med { color: #B7791F; }
+.note { border-left: 4px solid #5B4BFF; background: #F0EFFF; padding: 8px 12px; margin: 10px 0; page-break-inside: avoid; }
+code { font-family: Consolas, monospace; background: #f2f2f8; padding: 1px 3px; font-size: 9pt; }
+ul { margin: 6px 0; padding-left: 20px; } li { margin: 4px 0; }
+</style></head><body>
+<img class="wm" src="../logo/logo-icon.svg" alt="">
+
+<h1>StudyBuddy <span>project tracker</span></h1>
+<p class="sub">What we've done so far, what's still open, and what I'd do next. Last updated 4 December 2026.</p>
+<table>
+<tr><th style="width:22%">Where</th><th>Link / place</th></tr>
+<tr><td>Live website</td><td>https://rijkaard1.github.io/StudyBuddy/</td></tr>
+<tr><td>Admin page</td><td>https://rijkaard1.github.io/StudyBuddy/admin.html</td></tr>
+<tr><td>Privacy notice</td><td>https://rijkaard1.github.io/StudyBuddy/privacy.html</td></tr>
+<tr><td>Code (GitHub)</td><td>https://github.com/Rijkaard1/StudyBuddy</td></tr>
+<tr><td>Backend (Render)</td><td>https://studybuddy-api-2b5o.onrender.com (checks: /health and /whoami)</td></tr>
+<tr><td>On your computer</td><td>D:\2026\Kasem Bundit\2nd Sem 2nd Year\Mobile Application Development\StudyBuddy</td></tr>
+</table>
+
+<h3>Quick snapshot</h3>
+<table>
+<tr><th>Area</th><th style="width:34%">Status</th></tr>
+<tr><td>Website (login, sign up, profile, search, chat)</td><td class="st done">DONE <span style="font-weight:normal;color:#1c1c2e">live and working</span></td></tr>
+<tr><td>Accounts stored in a real database (Neon PostgreSQL)</td><td class="st done">DONE</td></tr>
+<tr><td>Admin dashboard (users, last active, suspend / terminate / unlock)</td><td class="st done">DONE</td></tr>
+<tr><td>Friends and chat saved in the database</td><td class="st done">DONE</td></tr>
+<tr><td>Real verification emails (Brevo)</td><td class="st done">DONE</td></tr>
+<tr><td>Limit on wrong password attempts</td><td class="st done">DONE</td></tr>
+<tr><td>Edit profile screen</td><td class="st done">DONE</td></tr>
+<tr><td>Delete account + privacy notice</td><td class="st done">DONE</td></tr>
+<tr><td>Admin: delete user + activity log</td><td class="st done">DONE</td></tr>
+<tr><td>Contact popup (made-up details removed)</td><td class="st done">DONE</td></tr>
+<tr><td>Block and report in chat + admin Reports tab</td><td class="st done">DONE</td></tr>
+<tr><td><b>Friend requests (accept / decline) - new</b></td><td class="st done">DONE <span style="font-weight:normal;color:#1c1c2e">deployed on Render</span></td></tr>
+<tr><td>Logo, favicon, modern design, mobile layout</td><td class="st done">DONE</td></tr>
+<tr><td>Docs: README and the build guide PDF</td><td class="st done">DONE</td></tr>
+<tr><td>Next ideas: re-accept the notice, delete single messages, unfriend</td><td class="st todo">TO DO <span style="font-weight:normal;color:#1c1c2e">see the suggestions at the end</span></td></tr>
+</table>
+<div class="note"><b>In short:</b> Every feature we planned is built, deployed and tested. The suggestions at the end are improvements, not fixes for things that are broken.</div>
+
+<h2 class="pb">What we did, in order</h2>
+<h3>Phase 1 - Frontend and design</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Website prototype</td><td>All screens with fake in-memory data: login, sign up, verify code, profile setup, forgot password, search, chat, profile popup, contact.</td><td class="st done">DONE</td></tr>
+<tr><td>Bug fixes on the first version</td><td>Day-picker reset bug, sign-up tab not clickable, sticker and emoji pickers.</td><td class="st done">DONE</td></tr>
+<tr><td>Modern redesign</td><td>Indigo-to-violet gradient, frosted top bar, rounded cards, new fonts (Plus Jakarta Sans + Inter).</td><td class="st done">DONE</td></tr>
+<tr><td>Logo</td><td>4 options drawn; you picked #3 (two chat bubbles). Added to login page, top bar and browser tab (favicon).</td><td class="st done">DONE</td></tr>
+<tr><td>GitHub + free hosting</td><td>Public repo 'StudyBuddy', GitHub Pages turned on, README added.</td><td class="st done">DONE</td></tr></table>
+<h3>Phase 2 - Backend and database</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Backend</td><td>Python FastAPI app: signup, verify, login, forgot / change password, profile, user list. Passwords hashed (bcrypt), login tokens (JWT).</td><td class="st done">DONE</td></tr>
+<tr><td>Database</td><td>SQLite on your computer, free PostgreSQL (Neon) online. Tables are created automatically.</td><td class="st done">DONE</td></tr>
+<tr><td>Deployment</td><td>Render service created from render.yaml. First deploy failed (wrong database driver), fixed, then live.</td><td class="st done">DONE</td></tr>
+<tr><td>Frontend connected</td><td>Site now calls the backend with a login token; demo students stored in the database.</td><td class="st done">DONE</td></tr>
+<tr><td>Refresh problems</td><td>Login page flashed on refresh and the logo showed huge after an update. Fixed with a loading screen, inline styles and file version numbers.</td><td class="st done">DONE</td></tr></table>
+<h3>Phase 3 - Admin</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Admin dashboard</td><td>Separate page (admin.html): all students, status, join date, last active time, 'Online now' (seen in the last 5 minutes), auto-refresh every 30 s.</td><td class="st done">DONE</td></tr>
+<tr><td>Actions</td><td>Suspend (1 / 7 / 30 days or until lifted), terminate, reactivate. Blocked users cannot log in, and logged-in ones are cut off on their next action.</td><td class="st done">DONE</td></tr>
+<tr><td>Admin login</td><td>Created from ADMIN_ID and ADMIN_PASSWORD in Render. Nothing secret in the code.</td><td class="st done">DONE</td></tr></table>
+
+<h3>Phase 4 - Friends, chat and email</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Friends + chat in the database</td><td>Messages and friendships survive refreshes and show on any device. New messages appear within about 3 seconds (polling).</td><td class="st done">DONE</td></tr>
+<tr><td>Voice and stickers</td><td>Voice messages up to about 30 s, stored in the database. Sticker pack.</td><td class="st done">DONE</td></tr>
+<tr><td>Server-side moderation</td><td>Banned-word filter on the server; 3 strikes = 30 minute chat suspension that survives a reload.</td><td class="st done">DONE</td></tr>
+<tr><td>Phone chat layout</td><td>One pane at a time with a back button (the list used to cover the conversation).</td><td class="st done">DONE</td></tr>
+<tr><td>Real verification emails</td><td>Brevo API. Random 6-digit codes, stored hashed, valid 10 minutes, 5 guesses, resend every 30 s. The fixed code 555555 now only works on a local test setup.</td><td class="st done">DONE</td></tr></table>
+<h3>Phase 5 - Safety and account control</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Login attempt limits</td><td>5 wrong passwords lock that person out for 5 minutes (10, 20, 40 ... up to 60 if repeated). Also an IP limit (15 wrong tries) and an account-wide limit (20). Login screen shows 'attempts left' and a live countdown. Admin sees locked students and can Unlock.</td><td class="st done">DONE</td></tr>
+<tr><td>Real visitor IP</td><td>Render passes an internal address, so the IP limit wasn't working. Fixed: the server now skips internal and Cloudflare addresses and ignores forged headers (checked on the live /whoami page).</td><td class="st done">DONE</td></tr>
+<tr><td>Edit profile</td><td>Name, gender, major, free days, class days and photo, with live photo preview and a Remove photo button. Student ID and email stay fixed.</td><td class="st done">DONE</td></tr>
+<tr><td>Delete account</td><td>Password-confirmed, instant. Erases name, ID, email, photo, friends and login. Messages stay for the other person as 'Deleted student'. ID and email can sign up again.</td><td class="st done">DONE</td></tr>
+<tr><td>Privacy notice</td><td>privacy.html in plain English, linked from login, sign-up and the profile popup. Sign-up needs the tick box; the version and time are recorded.</td><td class="st done">DONE</td></tr>
+<tr><td>Stale student list bug</td><td>Found while testing: a new login could briefly see the previous login's students (even a deleted one). Now cleared on logout.</td><td class="st done">DONE</td></tr>
+<tr><td>Contact popup</td><td>Replaced the made-up email, Line ID and office with: ask the administrator or KBU Student Affairs, plus links to the privacy notice.</td><td class="st done">DONE</td></tr></table>
+
+<h3>Phase 6 - Admin tools</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Unlock button on every row</td><td>Faded and not clickable when a student isn't locked. The Locked badge now sits next to Active instead of underneath. Table tightened so the buttons fit.</td><td class="st done">DONE</td></tr>
+<tr><td>Admin: delete a student</td><td>Trash button on each row; you must type the exact Student ID. Same as a student deleting themselves: chats stay for friends as 'Deleted student'.</td><td class="st done">DONE</td></tr>
+<tr><td>Activity log tab</td><td>Suspend, reactivate, terminate, unlock, delete, admin sign-ins (also failed ones), lockouts and self-deletions. Filterable, newest first, 'load older', kept 1 year.</td><td class="st done">DONE</td></tr>
+<tr><td>Log privacy</td><td>When a student is deleted, their name and ID are scrubbed from the log, which then only says 'Deleted student'. The privacy notice explains this.</td><td class="st done">DONE</td></tr></table>
+<h3>Phase 7 - Block and report</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Block</td><td>A menu button (three dots) in the chat header. Blocking hides you and the other student from each other (search, chat list, messages). They are not told; their open chat just closes. Chat history is kept and comes back on unblock. Unblock from your profile.</td><td class="st done">DONE</td></tr>
+<tr><td>Report</td><td>Reason + optional note + the last 10 messages of the chat, sent only to the administrator. Reporting doesn't block by itself. Limits: 5 a day, one open report per pair.</td><td class="st done">DONE</td></tr>
+<tr><td>Admin Reports tab</td><td>Open / handled reports with the attached messages, how many students reported the same person, and buttons: Dismiss, Mark resolved, Suspend, Terminate. A red count shows on the tab. Actions go into the activity log.</td><td class="st done">DONE</td></tr>
+<tr><td>Privacy notice 2026-12.2</td><td>Now explains blocks, reports and that the administrator sees 10 messages of a reported chat. Reports are kept 1 year; reports about a deleted student are removed.</td><td class="st done">DONE</td></tr></table>
+<h3 class="pb">Phase 8 - Friend requests (new)</h3>
+<table><tr><th style="width:20%">What</th><th>Details</th><th class="st">Status</th></tr>
+<tr><td>Ask first, chat after</td><td>'Add friend' now sends a request. Nobody can message you until you accept. Closes the old gap where a stranger could send the first message. If both students ask each other, they become friends straight away.</td><td class="st done">DONE</td></tr>
+<tr><td>Requests list + badge</td><td>A 'Friend requests' section with Accept / Decline at the top of the chat list, and a red count on the chat button. Updates by itself (every 3 s in chat, every 8 s on the search screen). Search cards show 'Add friend', 'Requested - cancel' or 'Accept request'.</td><td class="st done">DONE</td></tr>
+<tr><td>Declining</td><td>Quiet: the sender isn't told and still sees 'Requested'. They can ask again after 7 days. A sender can cancel their own request and ask again at once.</td><td class="st done">DONE</td></tr>
+<tr><td>Safety rules</td><td>At most 30 requests waiting per student. Blocking someone clears requests between you. Requests from blocked, suspended or terminated students are hidden and can't be accepted. Deleting an account removes its requests.</td><td class="st done">DONE</td></tr>
+<tr><td>Existing friendships</td><td>Kept as they were: students already chatting are unaffected.</td><td class="st done">DONE</td></tr>
+<tr><td>Deployed</td><td>Pushed to GitHub (commit 96f5947) and deployed on Render; the live backend now answers the new /friends/requests route.</td><td class="st done">DONE</td></tr></table>
+
+<h3>Housekeeping</h3>
+<ul>
+<li>Removed the old backend folder and all zip files, as you asked.</li>
+<li>Wrote the build guide PDF (12 pages) and this tracker.</li>
+<li>Renamed the project folder to <b>StudyBuddy</b>; git and the backend still work from there.</li>
+<li>Over 330 automated checks in 11 test files (test_api, test_admin, test_chat, test_email, test_throttle, test_throttle_unit, test_profile, test_delete, test_activity, test_safety, test_friends). The email test uses a fake email server, so no real emails are sent. <code>backend/run_all_tests.sh</code> runs them all (except test_email) against throwaway databases.</li>
+</ul>
+
+<h2 class="pb">Decisions we made</h2>
+<p class="muted">Handy to remember why things are the way they are:</p>
+<table><tr><th style="width:20%">Question</th><th style="width:34%">What we chose</th><th>Why</th></tr>
+<tr><td>Backend language</td><td>Python (FastAPI)</td><td>Simple, readable, free auto-generated API docs.</td></tr>
+<tr><td>Database</td><td>SQLite locally, PostgreSQL (Neon) online</td><td>Render's free disk is wiped on restart, so online data needs a separate database.</td></tr>
+<tr><td>Hosting</td><td>GitHub Pages (site) + Render (backend)</td><td>Both free.</td></tr>
+<tr><td>Suspend / terminate</td><td>Both block login. You pick the suspension length.</td><td>Clear rules, easy to understand.</td></tr>
+<tr><td>Admin UI</td><td>Separate admin.html page</td><td>Keeps admin code apart from the student app.</td></tr>
+<tr><td>New messages</td><td>Polling every 3 seconds</td><td>Simple and reliable on the free plan.</td></tr>
+<tr><td><b>Adding friends</b></td><td><b>Request, they must accept. Existing friendships kept.</b></td><td><b>Nobody can message you until you say yes. Changed from 'instant' on 4 Dec 2026.</b></td></tr>
+<tr><td><b>Declined requests</b></td><td><b>Silent; ask again after 7 days; max 30 waiting</b></td><td><b>The student isn't hurt by a visible 'no', and nobody can be pestered or spammed.</b></td></tr>
+<tr><td>Voice messages</td><td>Stored in the database</td><td>No separate file storage needed.</td></tr>
+<tr><td>Email service</td><td>Brevo, single verified sender, no domain</td><td>Render's free plan blocks normal email ports; Brevo needs no domain.</td></tr>
+<tr><td>Login limits</td><td>Per account + per IP, 5 tries then 5 min</td><td>A stranger can't easily lock a student out, and one attacker can't try unlimited passwords.</td></tr>
+<tr><td>Editable profile</td><td>Name + profile info; not Student ID or email</td><td>Changing an email safely needs a new verification code.</td></tr>
+<tr><td>Deleting an account</td><td>Instant, password required; messages kept as 'Deleted student'</td><td>Your choice: friends keep their chat history while all personal details are erased.</td></tr>
+<tr><td>Privacy contact</td><td>Student Affairs / the administrator, no email</td><td>Avoids showing a personal email or a fake inbox. The Contact popup says the same.</td></tr>
+<tr><td>Admin deleting a student</td><td>Same as self-delete; type the Student ID to confirm</td><td>Consistent rules, and hard to delete the wrong person by accident.</td></tr>
+<tr><td>Activity log</td><td>Admin actions, admin sign-ins, lockouts and self-deletions; kept 1 year</td><td>Enough to look back over a school year without keeping personal data forever.</td></tr>
+<tr><td>Blocking</td><td>Hidden from each other, chat kept, blocked person not told</td><td>Protects the student who blocks, and the person can't tell they were blocked.</td></tr>
+<tr><td>Reports</td><td>Reason + note + last 10 messages; reporting and blocking are separate</td><td>Gives you evidence to act on; students choose whether to also block.</td></tr>
+<tr><td>Handling reports</td><td>From the admin page; no automatic punishments</td><td>Only a human decides, so a group can't get someone suspended by mass reporting.</td></tr></table>
+
+<h2 class="pb">Open items and things to keep an eye on</h2>
+<table><tr><th style="width:20%">Item</th><th>What's going on</th><th class="st">Level</th></tr>
+<tr><td>Can't tell who was deleted</td><td>After a deletion the activity log only says 'Deleted student', by design (so deleting really erases them). If you need to remember who you deleted, note it yourself first.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Privacy notice not reviewed</td><td>Written in plain language, not legal advice. If KBU uses StudyBuddy officially, someone should check it against Thailand's PDPA.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Messages stay after deleting</td><td>By design, but a student can't remove an individual message, before or after deleting their account.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Old accounts have no consent record</td><td>Students who signed up before the privacy notice never ticked the box, so nothing is recorded for them.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Slow first visit</td><td>Render's free plan sleeps after about 15 minutes. First load can take up to a minute.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Emails may go to spam</td><td>They come from one personal address, not a school or custom domain.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Reports contain private messages</td><td>By design, the administrator sees the last 10 messages of a reported chat. Keep the admin password strong and handle reports carefully.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Existing students haven't seen the new notice</td><td>The privacy notice changed twice (activity log, then blocks and reports). Students who accepted earlier versions aren't asked again yet. The notice also doesn't mention friend requests yet.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>No way to unfriend</td><td>Once two students accept each other, only blocking ends the connection. A plain 'Remove friend' doesn't exist yet.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Admin login page is public</td><td>Hidden from search engines but findable. A strong admin password, the login limits and the sign-in log protect it.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Friend requests not tried on the live site</td><td>They were tested on my computer (45 automated checks) and the live backend answers the new route, but nobody has clicked through send / accept / decline with real accounts in the browser yet. The new screens were not opened in a browser before release.</td><td class="st med">MEDIUM</td></tr>
+<tr><td>Test accounts in the live database</td><td>Your email-test account (and any others) are real users. You can remove them with the trash button on the admin page.</td><td class="st low">LOW</td></tr>
+<tr><td>Proxy setting</td><td>The IP limit relies on TRUSTED_PUBLIC_PROXIES = 1 matching Render + Cloudflare. If the live /whoami page ever stops showing your own IP, tell me.</td><td class="st low">LOW</td></tr>
+<tr><td>Not on GitHub</td><td>The two PDF guides (build guide and this tracker) and your older course files exist only on your computer.</td><td class="st low">LOW</td></tr>
+<tr><td>Tried only locally</td><td>The login lock with Unlock, real account deletion, admin delete, the activity log, and block / report were tested on my computer, not on the live site with real accounts.</td><td class="st low">LOW</td></tr></table>
+
+<h2 class="pb">My suggestions</h2>
+<p class="muted">Ordered by how much I'd do them first. <b>S</b> = about an hour, <b>M</b> = a session, <b>L</b> = bigger.</p>
+<h3>My top 3 (do these first)</h3>
+<table><tr><th style="width:4%">#</th><th style="width:30%">Idea</th><th>Why I like it</th><th style="width:7%">Size</th></tr>
+<tr><td>1</td><td><b>Try friend requests on the live site</b></td><td>Two accounts, one browser each: send, accept, decline, cancel, and the red badge. Quickest way to catch anything the tests can't see.</td><td>S</td></tr>
+<tr><td>2</td><td><b>Ask students to accept the notice again</b> (and add friend requests to it)</td><td>The notice has changed twice and existing students never saw the new text. Show it once after login and record the new version (the version number is already stored).</td><td>S-M</td></tr>
+<tr><td>3</td><td><b>Delete single messages</b></td><td>Students can remove their own messages. It also answers the 'messages stay after deleting' concern in the privacy notice.</td><td>M</td></tr></table>
+<h3>Safety, privacy and admin</h3>
+<table><tr><th style="width:34%">Idea</th><th>What it gives you</th><th style="width:7%">Size</th></tr>
+<tr><td>Unfriend (remove friend)</td><td>End a connection without blocking. The other student would need to ask again.</td><td>S-M</td></tr>
+<tr><td>Report a specific message</td><td>A 'Report' option on a single message, attaching that message and the ones around it. More precise than reporting the whole chat.</td><td>M</td></tr>
+<tr><td>Database backups</td><td>Export the data regularly, so a mistake or outage can't wipe everything.</td><td>S</td></tr>
+<tr><td>Change email with verification</td><td>Send a code to the NEW address before switching.</td><td>M</td></tr>
+<tr><td>Admin notes on an account</td><td>A private note ('spoke to student, warned') next to a student's row, shown in the log. Handy since the log forgets who was deleted.</td><td>S-M</td></tr>
+<tr><td>Export the activity log</td><td>Download it as a CSV file for a report or a teacher.</td><td>S</td></tr></table>
+<h3>Make the app better to use</h3>
+<table><tr><th style="width:34%">Idea</th><th>What it gives you</th><th style="width:7%">Size</th></tr>
+<tr><td>Smart suggestions</td><td>The core of the app: suggest partners with the same major and overlapping free days, instead of only search.</td><td>M</td></tr>
+<tr><td>Real-time chat (WebSockets) + unread counters</td><td>Messages appear instantly and you see who wrote to you. Needs reconnect handling on the free plan.</td><td>M-L</td></tr>
+<tr><td>Thai language</td><td>Your users are Thai students. A language switch (EN / TH) for the site and the privacy notice.</td><td>M</td></tr>
+<tr><td>Study sessions</td><td>Propose a time and place ('Library, Friday 3pm') inside a chat.</td><td>L</td></tr>
+<tr><td>Study groups</td><td>Group chats for a class or exam.</td><td>L</td></tr>
+<tr><td>Push or email notifications</td><td>'You have a new message' or 'new friend request' when someone is away from the site.</td><td>M</td></tr></table>
+
+<h3>Technical quality</h3>
+<table><tr><th style="width:34%">Idea</th><th>What it gives you</th><th style="width:7%">Size</th></tr>
+<tr><td>Custom domain (like studybuddy-kbu.com)</td><td>Nicer address, emails from your own domain (far fewer spam problems). Costs roughly a few hundred baht a year.</td><td>M</td></tr>
+<tr><td>Keep-alive ping or a paid Render plan</td><td>Removes the slow first visit.</td><td>S</td></tr>
+<tr><td>Automatic tests on every push (GitHub Actions)</td><td>Catches mistakes before they go live. The 330+ checks already exist.</td><td>S-M</td></tr>
+<tr><td>Move photos and voice to file storage</td><td>Keeps the database small as users grow. Not needed until you have lots of users.</td><td>L</td></tr>
+<tr><td>Image moderation</td><td>Right now photos are not checked at all. A moderation service would flag inappropriate pictures.</td><td>M</td></tr></table>
+<div class="note"><b>Bonus idea:</b> If you want to show this to a teacher or add it to a portfolio, I'd add: a short demo video, screenshots in the README, and a 'Features' page. Takes about an hour and makes the project look much more finished.</div>
+
+<h2>How to pick this up again</h2>
+<ul>
+<li><b>Run the backend locally:</b> open a terminal in the backend folder, then <code>venv\Scripts\python -m uvicorn app.main:app --port 8000</code></li>
+<li><b>Run the website locally:</b> in the StudyBuddy folder run <code>python -m http.server 5500</code> and open http://localhost:5500</li>
+<li><b>Run all tests:</b> in the backend folder run <code>bash run_all_tests.sh</code></li>
+<li><b>Update the live site:</b> git add, git commit, git push. The website updates by itself in about a minute.</li>
+<li><b>Update the backend:</b> after pushing, go to Render and press Manual Deploy, then Deploy latest commit.</li>
+<li><b>If something breaks:</b> check /health on the backend first, then the Render log, then press F12 in the browser.</li>
+</ul>
+<p class="muted">Tell me which suggestion to start with and I'll build it the same way as before: you answer a few questions first, then I write it, test it and push it.</p>
+</body></html>
