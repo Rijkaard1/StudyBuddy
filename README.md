@@ -16,6 +16,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
 - Profile setup: gender, major, free days, class days, photo
+- **Block** a student (you are hidden from each other; chat history is kept; unblock from your profile) and **report** them (reason, note and the last 10 messages go to the administrator)
 - Delete your account yourself from the profile popup (password required). Everything personal is erased; messages you sent stay for the people you sent them to, shown as "Deleted student"
 - Privacy notice (`privacy.html`) that students must accept at sign-up; the acceptance and its version are recorded
 - Edit your profile any time from the profile popup: name, gender, major, free days, class days, and photo (with live preview and a Remove photo button)
@@ -33,6 +34,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Terminate a user, and reactivate suspended or terminated users
 - Search users and filter by status
 - Delete an account (type the Student ID to confirm); chats stay for friends as "Deleted student"
+- **Reports** tab: open / handled reports with the attached messages, how many students reported the same person, and buttons to Dismiss, Mark resolved, Suspend or Terminate
 - **Activity log** tab: admin actions (suspend, reactivate, terminate, unlock, delete), admin sign-ins (including failed ones), lockouts and self-deletions. Filterable, newest first, kept for 1 year. A deleted student's name and ID are scrubbed from it too
 - Suspended and terminated users cannot log in, and are blocked on their next action if already logged in
 
@@ -52,11 +54,12 @@ backend/                          FastAPI backend
   app/throttle.py, netutil.py     Login attempt limits and finding the visitor's real IP
   app/account.py                  Deleting an account (erase + anonymise)
   app/activity.py                 Activity log (admin actions and security events)
+  app/safety.py                   Blocking and reporting students
   app/admin.py                    Admin endpoints
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py, test_activity.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py, test_activity.py, test_safety.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 
@@ -105,6 +108,7 @@ venv\Scripts\python test_throttle_unit.py   # limit rules that need many IP addr
 venv\Scripts\python test_profile.py http://127.0.0.1:8005   # profile editing, needs a throwaway database
 venv\Scripts\python test_delete.py http://127.0.0.1:8006 test_delete.db   # account deletion and privacy consent (throwaway database + test admin)
 venv\Scripts\python test_activity.py http://127.0.0.1:8007 test_activity.db   # admin delete + activity log (throwaway database + test admin)
+venv\Scripts\python test_safety.py http://127.0.0.1:8008 test_safety.db   # block + report (throwaway database + test admin)
 ```
 
 ## Deployment

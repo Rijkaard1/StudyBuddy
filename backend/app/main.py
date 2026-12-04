@@ -8,6 +8,7 @@ from . import activity, models, security
 from .database import Base, SessionLocal, engine
 from .admin import router as admin_router
 from .chat import router as chat_router
+from .safety import router as safety_router
 from .netutil import client_ip
 from .routes import router
 
@@ -89,6 +90,7 @@ app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], a
 app.include_router(router)
 app.include_router(admin_router)
 app.include_router(chat_router)
+app.include_router(safety_router)
 
 
 @app.get("/whoami")

@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
-from . import models
+from . import models, safety
 from .database import get_db
 from .deps import account_block_reason, get_current_user, iso, user_out
 from .moderation import violates
@@ -51,6 +51,8 @@ def _require_friend(db: Session, me: models.User, friend_id: str, allow_deleted:
     friend = db.get(models.User, friend_id)
     if not is_friend:
         raise HTTPException(403, "You can only message people on your friends list.")
+    if safety.is_blocked(db, me.id, friend_id):
+        raise HTTPException(403, "You can't message this student.")
     if not _usable(db, friend):
         # A deleted student's chat can still be READ by the friend, just not replied to.
         if not (allow_deleted and friend and friend.role == "deleted"):
@@ -72,7 +74,10 @@ def _chat_suspended_until(db: Session, user_id: str) -> Optional[dt.datetime]:
 
 def _friends_payload(db: Session, me: models.User) -> list:
     out = []
+    hidden = safety.blocked_with(db, me.id)          # blocked either way: gone from the list, chat kept
     for fid in _friend_ids(db, me.id):
+        if fid in hidden:
+            continue
         friend = db.get(models.User, fid)
         deleted = bool(friend and friend.role == "deleted")
         if not deleted and not _usable(db, friend):
@@ -120,8 +125,8 @@ def add_friend(friend_id: str, me: models.User = Depends(get_current_user), db: 
     if friend_id == me.id:
         raise HTTPException(400, "You can't add yourself.")
     friend = db.get(models.User, friend_id)
-    if not _usable(db, friend):
-        raise HTTPException(404, "User not found.")
+    if not _usable(db, friend) or safety.is_blocked(db, me.id, friend_id):
+        raise HTTPException(404, "User not found.")      # same answer, so a block isn't revealed
     a, b = _pair(me.id, friend_id)
     if not db.get(models.Friendship, (a, b)):
         db.add(models.Friendship(user_a=a, user_b=b))
@@ -142,7 +147,7 @@ def poll(
     messages = []
     if friend:
         a, b = _pair(me.id, friend)
-        if db.get(models.Friendship, (a, b)):
+        if db.get(models.Friendship, (a, b)) and not safety.is_blocked(db, me.id, friend):
             messages = _messages(db, me.id, friend, after)
     until = _chat_suspended_until(db, me.id)
     return {"friends": _friends_payload(db, me), "messages": messages, "suspendedUntil": iso(until)}

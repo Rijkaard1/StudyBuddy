@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from . import account, activity, codes, models, schemas, security, throttle
+from . import account, activity, codes, models, safety, schemas, security, throttle
 from .netutil import client_ip
 from .database import get_db
 from .deps import account_block_reason, get_current_user, user_out
@@ -17,7 +17,7 @@ def _token_response(user: models.User, db: Session):
 
 # ------------------------------- Auth -------------------------------
 
-PRIVACY_VERSION = "2026-12"      # bump when privacy.html changes in a way people should re-accept
+PRIVACY_VERSION = "2026-12.2"      # bump when privacy.html changes in a way people should re-accept
 
 
 @router.post("/auth/signup")
@@ -184,6 +184,7 @@ def list_users(user: models.User = Depends(get_current_user), db: Session = Depe
             models.User.role == "student",
             models.User.status == "active",
         )
+        .filter(~models.User.id.in_(safety.blocked_with(db, user.id) or {""}))
         .order_by(models.User.name)
         .all()
     )

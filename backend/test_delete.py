@@ -50,7 +50,7 @@ check(call("POST", "/auth/signup", {**ME, "acceptedPrivacy": False})[0] == 422, 
 st, r = call("POST", "/auth/signup", {**ME, "acceptedPrivacy": True})
 check(st == 200, "sign-up works once accepted")
 rec = sql("SELECT version, accepted_at FROM consents WHERE user_id=?", ME["id"])
-check(len(rec) == 1 and rec[0][0] == "2026-12" and rec[0][1], "the acceptance (version + time) is recorded")
+check(len(rec) == 1 and rec[0][0] == "2026-12.2" and rec[0][1], "the acceptance (version + time) is recorded")
 st, r = call("POST", "/auth/verify", {"id": ME["id"], "code": "555555"})
 check(st == 200, "verify"); tok = r["access_token"]
 call("PUT", "/users/me/profile", {"gender": "Male", "major": "Law", "freeDays": ["Mon"], "classDays": ["Tue"], "avatar": "data:image/png;base64,iVBORw0KGgo="}, tok)
