@@ -286,7 +286,7 @@
       toast(err.message, "warn");
     }
     try { await refreshRequests(); } catch { /* shown on the next check */ }
-    renderResults(getAllOtherUsers());
+    runSearch();
     showScreen("screen-main");
     startRequestsWatch();
   }
@@ -794,13 +794,18 @@
     const list = await api("/users");
     list.forEach(remember);
     state.directory = new Set(list.map((u) => u.id));
+    populateFilterOptions();
   }
 
   function populateFilterOptions() {
     const majorSel = $("#filter-major");
     const freeSel = $("#filter-freetime");
+    const selectedMajor = majorSel.value;
+    const selectedDay = freeSel.value;
     majorSel.innerHTML = '<option value="">All majors</option>';
-    MAJORS.forEach((m) => {
+    const majors = [...new Set(getAllOtherUsers().map((u) => u.major).filter(Boolean))];
+    if (selectedMajor && !majors.includes(selectedMajor)) majors.push(selectedMajor);
+    majors.sort((a, b) => a.localeCompare(b)).forEach((m) => {
       const o = document.createElement("option");
       o.value = m; o.textContent = m;
       majorSel.appendChild(o);
@@ -811,19 +816,19 @@
       o.value = d; o.textContent = `Free on ${d}`;
       freeSel.appendChild(o);
     });
+    majorSel.value = selectedMajor;
+    freeSel.value = selectedDay;
   }
 
   function runSearch() {
     const q = $("#search-input").value.trim().toLowerCase();
     const major = $("#filter-major").value;
     const freeDay = $("#filter-freetime").value;
-    const extra = $("#filter-extra").value.trim().toLowerCase();
 
     const results = getAllOtherUsers().filter((u) => {
       if (q && !(u.name.toLowerCase().includes(q) || u.major.toLowerCase().includes(q))) return false;
       if (major && u.major !== major) return false;
       if (freeDay && !u.freeDays.includes(freeDay)) return false;
-      if (extra && !(u.extra || "").toLowerCase().includes(extra)) return false;
       return true;
     });
     renderResults(results);
@@ -833,17 +838,43 @@
   $("#search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
   $("#filter-major").addEventListener("change", runSearch);
   $("#filter-freetime").addEventListener("change", runSearch);
-  $("#filter-extra").addEventListener("input", runSearch);
+  $("#search-input").addEventListener("input", runSearch);
+  $("#reset-filters").addEventListener("click", () => {
+    $("#search-input").value = "";
+    $("#filter-major").value = "";
+    $("#filter-freetime").value = "";
+    runSearch();
+    $("#search-input").focus();
+  });
+
+  function studyMatch(user) {
+    const me = state.users[state.currentUserId] || {};
+    const normalize = (value) => (value || "").trim().toLowerCase();
+    const sameMajor = !!normalize(me.major) && normalize(me.major) === normalize(user.major);
+    const sharedDays = DAYS.filter((day) => (me.freeDays || []).includes(day) && (user.freeDays || []).includes(day));
+    return { sameMajor, sharedDays };
+  }
+
+  function rankStudyMatches(list) {
+    return list.map((user) => ({ user, ...studyMatch(user) })).sort((a, b) =>
+      b.sharedDays.length - a.sharedDays.length ||
+      Number(b.sameMajor) - Number(a.sameMajor) ||
+      a.user.name.localeCompare(b.user.name) || String(a.user.id).localeCompare(String(b.user.id))
+    );
+  }
 
   function renderResults(list) {
     const grid = $("#results-grid");
     grid.innerHTML = "";
+    const total = getAllOtherUsers().length;
+    $("#results-count").textContent = `${list.length} of ${total} ${total === 1 ? "classmate" : "classmates"} shown`;
+    $("#reset-filters").disabled = !($("#search-input").value || $("#filter-major").value || $("#filter-freetime").value);
     if (!list.length) {
-      grid.innerHTML = `<div class="empty-state">No matches yet — try a different major or free day.</div>`;
+      grid.innerHTML = `<div class="empty-state">No classmates found. Try another name, major, or day, or reset your filters.</div>`;
       return;
     }
     const myFriends = state.friendIds;
-    list.forEach((u) => {
+    rankStudyMatches(list).forEach(({ user: u, sameMajor, sharedDays }) => {
       const card = document.createElement("div");
       card.className = "result-card";
       const isFriend = myFriends.has(u.id);
@@ -855,6 +886,10 @@
         <img src="${u.avatar || AVATAR_FALLBACK}" alt="">
         <h4>${escapeHtml(u.name)}</h4>
         <div class="rc-major">${escapeHtml(u.major || "Undeclared")}</div>
+        <div class="match-reasons">
+          ${sameMajor ? '<span class="match-badge">Same major</span>' : ""}
+          ${sharedDays.length ? `<span class="match-badge">${sharedDays.length} free ${sharedDays.length === 1 ? "day" : "days"} in common</span><span class="shared-days">${sharedDays.join(", ")}</span>` : '<span class="shared-days">No shared free days listed</span>'}
+        </div>
         <div class="rc-tags">
           ${u.freeDays.slice(0, 3).map((d) => `<span class="tag">Free ${d}</span>`).join("")}
         </div>
@@ -967,7 +1002,7 @@
   $("#chat-back-btn").addEventListener("click", () => {
     stopPolling();
     showScreen("screen-main");
-    Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]).then(() => renderResults(getAllOtherUsers())).catch(() => {});
+    Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]).then(() => runSearch()).catch(() => {});
   });
 
   // Phones show one pane at a time: this goes back from a conversation to the list.
@@ -1352,7 +1387,7 @@
           await api(`/blocks/${encodeURIComponent(u.id)}`, { method: "DELETE" });
           toast(`${u.name} is unblocked.`, "success");
           await Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]);
-          renderResults(getAllOtherUsers());
+          runSearch();
           renderBlockedList();
         } catch (err) { toast(err.message, "warn"); ev.currentTarget.disabled = false; }
       });
