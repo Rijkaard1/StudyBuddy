@@ -15,7 +15,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 
@@ -244,20 +244,25 @@
 
     <div class="search-hero">
       <h2>Find your study partner</h2>
-      <p class="muted-text">Search classmates by name, or filter by major and free time.</p>
+      <p class="muted-text">Find classmates who share your free days and major.</p>
+      <label class="search-label" for="search-input">Search by name or major</label>
       <div class="search-bar">
-        <input id="search-input" type="text" placeholder="Search by name, major, or keyword…">
+        <input id="search-input" type="search" placeholder="e.g. Computer Science" aria-controls="results-grid">
         <button id="search-btn" class="btn btn-primary">Search</button>
       </div>
       <div class="filters">
+        <label class="filter-field" for="filter-major">Major
         <select id="filter-major">
           <option value="">All majors</option>
-        </select>
+        </select></label>
+        <label class="filter-field" for="filter-freetime">Available day
         <select id="filter-freetime">
           <option value="">Any free day</option>
-        </select>
-        <input id="filter-extra" type="text" placeholder="Additional info (optional), e.g. 'library'">
+        </select></label>
+        <button id="reset-filters" type="button" class="btn btn-outline btn-small">Reset filters</button>
       </div>
+      <p class="match-help">Best matches first: more shared free days, then the same major. Confirm study times together in chat.</p>
+      <p id="results-count" class="results-count" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
 
     <div id="results-grid" class="results-grid"></div>
@@ -464,6 +469,6 @@
 </div>
 
 <script src="config.js?v=15"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

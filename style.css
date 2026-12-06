@@ -332,6 +332,15 @@ input, select { font-family: inherit; }
 }
 .search-bar .btn { border-radius: 999px; padding: 11px 28px; }
 .filters { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.search-label { display: block; text-align: left; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+.filter-field { display: flex; flex: 1 1 180px; min-width: 0; flex-direction: column; gap: 7px; text-align: left; font-size: 13px; font-weight: 600; }
+.filter-field select { width: 100%; min-width: 0; }
+.filters > button { align-self: flex-end; min-height: 40px; }
+.match-help { color: var(--ink-soft); font-size: 13px; line-height: 1.6; margin: 18px 0 10px; }
+.results-count { font-size: 14px; font-weight: 600; margin: 0; }
+.match-reasons { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+.match-badge { background: var(--brand-100); color: var(--brand-600); padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.shared-days { flex-basis: 100%; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
 .filters select, .filters input {
   padding: 10px 16px;
   border-radius: 999px;
