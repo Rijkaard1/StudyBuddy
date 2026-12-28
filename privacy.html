@@ -3,19 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script src="theme.js?v=1"></script>
 <title>Privacy notice - StudyBuddy</title>
 <link rel="icon" type="image/svg+xml" href="logo/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=8">
+<link rel="stylesheet" href="style.css?v=19">
 <style>
   .doc { max-width: 780px; margin: 0 auto; padding: 36px 22px 80px; }
   .doc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
   .doc-head img { width: 38px; height: auto; }
   .doc h1 { font-size: clamp(28px, 4vw, 38px); font-weight: 800; letter-spacing: -0.03em; }
   .doc h2 { font-size: 19px; font-weight: 800; margin: 34px 0 8px; letter-spacing: -0.02em; }
-  .doc p, .doc li { font-size: 15.5px; line-height: 1.7; color: #2B2B45; }
+  .doc p, .doc li { font-size: 15.5px; line-height: 1.7; color: var(--ink); }
   .doc ul { padding-left: 22px; margin: 6px 0 12px; }
   .doc li { margin-bottom: 4px; }
   .doc .meta { color: var(--ink-soft); font-size: 14px; margin-bottom: 22px; }
@@ -31,6 +32,7 @@
 </head>
 <body>
 <main class="doc">
+  <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
   <a class="link-btn back" href="./">&larr; Back to StudyBuddy</a>
   <div class="doc-head"><img src="logo/logo-icon.svg" alt=""><h1>Privacy notice</h1></div>
   <p class="meta">Version 2026-12.2 &middot; Last updated December 2026</p>

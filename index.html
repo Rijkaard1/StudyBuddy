@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<script src="theme.js?v=1"></script>
 <title>StudyBuddy — Find your study partner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,12 +11,12 @@
 <link rel="icon" type="image/svg+xml" href="logo/favicon.svg">
 <!-- Loading-screen styles are inline so they apply even if style.css is still loading or cached. -->
 <style>
-  .boot-splash { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #F6F7FB; }
+  .boot-splash { position: fixed; inset: 0; z-index: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: var(--bg, #F6F7FB); }
   .boot-splash.hidden { display: none; }
   .boot-logo { width: 72px; height: auto; }
-  .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
+  .boot-text { margin: 0; color: var(--ink-soft, #6B6B85); font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 
@@ -31,15 +32,19 @@
   </div>
 </div>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs><path id="chat-icon" d="M21 11.5a9 9 0 0 1-12.8 8.2L3 21l1.3-5.2A9 9 0 1 1 21 11.5ZM8 10h8m-8 4h5"/></defs>
+</svg>
 <div id="app">
 
   <!-- ============ LOGIN SCREEN ============ -->
   <section id="screen-login" class="screen">
     <div class="auth-shell">
       <div class="brand-panel">
+        <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
         <div class="brand-mark" id="brand-mark"><img src="logo/logo-icon-white.svg" alt="StudyBuddy"></div>
-        <h1 class="brand-title">WELCOME TO STUDYBUDDY</h1>
-        <p class="brand-sub">Find the right classmate to study with at Kasem Bundit University — by course, by schedule, by you.</p>
+        <h1 class="brand-title">Welcome to StudyBuddy</h1>
+        <p class="brand-sub">Meet classmates at Kasem Bundit University who share your major or free days.</p>
       </div>
 
       <div class="auth-card">
@@ -79,8 +84,9 @@
   <section id="screen-signup" class="screen">
     <div class="auth-shell">
       <div class="brand-panel">
+        <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
         <div class="brand-mark"><img src="logo/logo-icon-white.svg" alt="StudyBuddy"></div>
-        <h1 class="brand-title small">CREATE YOUR ACCOUNT</h1>
+        <h1 class="brand-title small">Create your account</h1>
         <p class="brand-sub">Join with your university details. We'll send a verification code to your email before you can log in.</p>
       </div>
 
@@ -242,7 +248,8 @@
       </button>
       <div class="topbar-brand"><img src="logo/logo-icon.svg" alt="" class="topbar-logo"><span>Study<strong>Buddy</strong></span></div>
       <nav class="topbar-actions">
-        <button id="open-chat-btn" class="icon-btn chat-btn" title="Messages">💬<span id="chat-badge" class="badge hidden" aria-live="polite">0</span></button>
+        <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
+        <button id="open-chat-btn" class="icon-btn chat-btn" title="Messages"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg><span id="chat-badge" class="badge hidden" aria-live="polite">0</span></button>
         <button id="logout-btn" class="link-btn">Log out</button>
       </nav>
     </header>
@@ -266,7 +273,7 @@
         </select></label>
         <button id="reset-filters" type="button" class="btn btn-outline btn-small">Reset filters</button>
       </div>
-      <p class="match-help">Best matches first: more shared free days, then the same major. Confirm study times together in chat.</p>
+      <p class="match-help">Classmates with more shared free days appear first. Your major breaks ties.</p>
       <p id="results-count" class="results-count" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
 
@@ -280,6 +287,7 @@
         <div class="friends-panel-header">
           <button id="chat-back-btn" class="icon-btn" title="Back to search">←</button>
           <span>Your chats</span>
+          <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
         </div>
         <div id="friends-list" class="friends-list"></div>
       </aside>
@@ -289,8 +297,8 @@
           <button id="chat-list-btn" class="icon-btn mobile-only" title="All chats">←</button>
           <img id="chat-partner-avatar" class="chat-avatar" src="" alt="">
           <div>
-            <div id="chat-partner-name" class="chat-partner-name">Select a chat</div>
-            <div id="chat-partner-status" class="chat-partner-status"></div>
+            <div class="chat-partner-name" id="chat-partner-name" class="chat-partner-name">Select a chat</div>
+            <div class="chat-partner-status" id="chat-partner-status" class="chat-partner-status"></div>
           </div>
           <div id="chat-menu-wrap" class="chat-menu-wrap hidden">
             <button id="chat-menu-btn" class="icon-btn" type="button" title="More options" aria-label="More options" aria-haspopup="true">&#8943;</button>
@@ -329,8 +337,23 @@
 
 </div>
 
+<nav class="mobile-nav" id="mobile-nav" aria-label="Student navigation" hidden>
+  <button type="button" id="nav-find">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+    Find
+  </button>
+  <button type="button" id="nav-chats">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg>
+    Chats<span id="nav-badge" class="badge hidden" aria-live="polite"></span>
+  </button>
+  <button type="button" id="nav-profile" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 7 0 0 1 16 0"/></svg>
+    Profile
+  </button>
+</nav>
+
 <!-- ============ PROFILE STATUS MODAL ============ -->
-<div id="profile-modal" class="modal-overlay hidden">
+<div id="profile-modal" role="dialog" aria-modal="true" aria-labelledby="modal-name" class="modal-overlay hidden">
   <div class="modal-card">
     <button class="modal-close" id="close-profile-modal" aria-label="Close">✕</button>
     <div class="profile-modal-header">
@@ -474,6 +497,6 @@
 </div>
 
 <script src="config.js?v=15"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

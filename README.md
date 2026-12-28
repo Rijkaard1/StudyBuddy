@@ -12,6 +12,8 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 ## Features
 
 **Students**
+- Light and dark themes follow the device setting until you choose one. The theme button saves that choice in this browser and applies it to the privacy notice too.
+- On phones and smaller tablets, use Find, Chats and Profile in the bottom bar. Inside a conversation, use the back arrow to return to the chat list.
 - Sign up with email verification, login, forgot password, and change password
 - Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds

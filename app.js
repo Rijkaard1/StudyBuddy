@@ -65,6 +65,11 @@
 
   function showScreen(id) {
     $("#boot-splash").classList.add("hidden");
+    const inChat = id === "screen-chat";
+    if (!inChat && pollTimer) stopPolling();
+    $("#mobile-nav").hidden = !inChat && id !== "screen-main";
+    $("#nav-find").setAttribute("aria-current", inChat ? "false" : "page");
+    $("#nav-chats").setAttribute("aria-current", inChat ? "page" : "false");
     $$(".screen").forEach((s) => s.classList.remove("active"));
     const target = document.getElementById(id);
     if (target) target.classList.add("active");
@@ -216,6 +221,7 @@
     stopPolling();
     stopRequestsWatch();
     // Clear the previous user's open conversation.
+    $("#profile-modal").classList.add("hidden");
     $("#chat-layout").classList.remove("chat-open");
     $("#chat-messages").innerHTML = "";
     $("#chat-body").classList.add("hidden");
@@ -668,7 +674,9 @@
      TOP-LEFT PROFILE STATUS MODAL + CHANGE PASSWORD (logged in)
      ========================================================================= */
 
-  $("#profile-icon-btn").addEventListener("click", () => {
+  let profileTrigger;
+  function showProfile(event) {
+    profileTrigger = event.currentTarget;
     const user = state.users[state.currentUserId];
     $("#modal-avatar").src = user.avatar || AVATAR_FALLBACK;
     $("#modal-name").textContent = user.name;
@@ -678,8 +686,28 @@
     $("#modal-free").textContent = user.freeDays.length ? user.freeDays.join(", ") : "—";
     $("#modal-class").textContent = user.classDays.length ? user.classDays.join(", ") : "—";
     $("#profile-modal").classList.remove("hidden");
+    $("#close-profile-modal").focus();
+  }
+  function closeProfile() {
+    $("#profile-modal").classList.add("hidden");
+    profileTrigger?.focus();
+  }
+  $("#profile-icon-btn").addEventListener("click", showProfile);
+  $("#nav-profile").addEventListener("click", showProfile);
+  $("#close-profile-modal").addEventListener("click", closeProfile);
+  $("#profile-modal").addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeProfile();
+    if (event.key !== "Tab") return;
+    const controls = $$("#profile-modal button:not(:disabled), #profile-modal a[href]");
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
-  $("#close-profile-modal").addEventListener("click", () => $("#profile-modal").classList.add("hidden"));
 
   /* ----------------------------- Delete account ---------------------------- */
 
@@ -958,13 +986,15 @@
   }
 
   function updateInboxBadge() {
-    const badge = $("#chat-badge");
     const requests = state.requestsIn.length;
     const unread = state.friends.reduce((sum, f) => sum + (f.unreadCount || 0), 0);
     const n = requests + unread;
-    badge.textContent = n > 9 ? "9+" : String(n);
-    badge.classList.toggle("hidden", n === 0);
+    for (const badge of [$("#chat-badge"), $("#nav-badge")]) {
+      badge.textContent = n > 9 ? "9+" : String(n);
+      badge.classList.toggle("hidden", n === 0);
+    }
     const label = `Messages, ${unread} unread, ${requests} friend request${requests === 1 ? "" : "s"}`;
+    $("#nav-chats").setAttribute("aria-label", label.replace("Messages", "Chats"));
     $("#open-chat-btn").title = label;
     $("#open-chat-btn").setAttribute("aria-label", label);
   }
@@ -1018,18 +1048,22 @@
   let chatSuspendedUntil = 0;
 
   $("#open-chat-btn").addEventListener("click", () => openChatScreen(state.activeChatFriendId));
-  $("#chat-back-btn").addEventListener("click", () => {
-    stopPolling();
+  function returnToSearch() {
+    if ($("#screen-main").classList.contains("active")) {
+      window.scrollTo(0, 0);
+      return;
+    }
     showScreen("screen-main");
     Promise.all([refreshInbox(), refreshDirectory()]).then(() => runSearch()).catch(() => {});
+  }
+  $("#chat-back-btn").addEventListener("click", returnToSearch);
+  $("#nav-find").addEventListener("click", returnToSearch);
+  $("#nav-chats").addEventListener("click", () => {
+    if (!$("#screen-chat").classList.contains("active")) openChatScreen(null);
   });
 
   // Phones show one pane at a time: this goes back from a conversation to the list.
-  $("#chat-list-btn").addEventListener("click", () => {
-    state.activeChatFriendId = null;
-    $("#chat-layout").classList.remove("chat-open");
-    renderFriendsList();
-  });
+  $("#chat-list-btn").addEventListener("click", leaveChat);
 
   function applyFriends(list) {
     state.friends = list.map(remember);
@@ -1052,7 +1086,8 @@
       toast(err.message, "warn");
     }
     if (!token) return;
-    renderFriendsList();
+    if (!friendId || !state.friendIds.has(friendId)) leaveChat();
+    else renderFriendsList();
     showScreen("screen-chat");
     if (friendId && state.friendIds.has(friendId)) await selectChatFriend(friendId);
     if (token && $("#screen-chat").classList.contains("active")) startPolling();
@@ -1158,7 +1193,8 @@
       wrap.appendChild(head);
     }
     state.friends.forEach((friend) => {
-      const item = document.createElement("div");
+      const item = document.createElement("button");
+      item.type = "button";
       item.className = "friend-item" + (friend.id === state.activeChatFriendId ? " active" : "");
       item.innerHTML = `
         <img src="${escapeHtml(friend.avatar || AVATAR_FALLBACK)}" alt="">
