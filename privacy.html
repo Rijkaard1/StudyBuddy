@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=22">
 <style>
   .doc { max-width: 780px; margin: 0 auto; padding: 36px 22px 80px; }
   .doc-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
@@ -35,7 +35,7 @@
   <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
   <a class="link-btn back" href="./">&larr; Back to StudyBuddy</a>
   <div class="doc-head"><img src="logo/logo-icon.svg" alt=""><h1>Privacy notice</h1></div>
-  <p class="meta">Version 2026-12.4 &middot; Last updated December 2026</p>
+  <p class="meta">Version 2026-12.5 &middot; Last updated December 2026</p>
 
   <div class="summary">
     <p><b>The short version</b></p>
@@ -52,6 +52,7 @@
     <tr><td>Password</td><td>To log you in. We never store the password itself, only a scrambled version (a hash) that can't be turned back.</td></tr>
     <tr><td>Gender, major, optional study subjects, free days, class days</td><td>Students can search your profile. Match scores compare subjects, free days and majors.</td></tr>
     <tr><td>Profile photo (optional)</td><td>To show next to your name.</td></tr>
+    <tr><td>Optional device notifications</td><td>If you enable alerts, we store a browser subscription address and delivery keys with your account. Alerts describe the event without names, messages or room details.</td></tr>
     <tr><td>Study room topics, times, places, invitations, membership and group messages</td><td>To organize sessions and let groups study together.</td></tr>
     <tr><td>Messages, voice messages, stickers, and who your friends are</td><td>To run the chat.</td></tr>
     <tr><td>When you were last active</td><td>So the administrator can see if an account is in use.</td></tr>
@@ -76,6 +77,7 @@
   <h2>4. Where your data is kept</h2>
   <p>We use these services, which process data for us:</p>
   <ul>
+    <li><b>Browser push services</b> deliver encrypted alerts to devices you enable. Your browser chooses the service, which can see delivery timing and the device subscription.</li>
     <li><b>Neon</b>: the database that stores accounts, friends and messages.</li>
     <li><b>Render</b>: the server that runs StudyBuddy.</li>
     <li><b>Brevo</b>: sends verification emails (it sees your email address and the code).</li>
@@ -87,6 +89,7 @@
   <h2>5. How long we keep it</h2>
   <ul>
     <li>Study rooms, sessions and group messages stay until the host closes the room or deletes their account. Leaving removes your membership. Messages you posted remain for the group.</li>
+    <li>Turn off notifications on each device in Profile. Signing out also requests removal. We delete subscriptions when you disable them, delete your account or the push provider reports expiration. Installed apps cache public site files for offline startup. Private API responses are excluded.</li>
     <li>Your account and profile: until you delete your account.</li>
     <li>Verification codes: 10 minutes (and only a scrambled version is stored).</li>
     <li>Wrong-password counters: up to 24 hours.</li>

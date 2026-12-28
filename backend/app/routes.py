@@ -17,7 +17,7 @@ def _token_response(user: models.User, db: Session):
 
 # ------------------------------- Auth -------------------------------
 
-PRIVACY_VERSION = "2026-12.4"      # bump when privacy.html changes in a way people should re-accept
+PRIVACY_VERSION = "2026-12.5"      # bump when privacy.html changes in a way people should re-accept
 
 
 @router.post("/auth/signup")

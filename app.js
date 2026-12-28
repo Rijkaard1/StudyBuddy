@@ -211,6 +211,7 @@
   }
 
   function endSession() {
+    device.signOut(token);
     study.badge(0);
     token = null;
     localStorage.removeItem("sb_token");
@@ -319,6 +320,7 @@
     runSearch();
     showScreen("screen-main");
     startRequestsWatch();
+    device.openPending();
   }
 
   $("#logout-btn").addEventListener("click", endSession);
@@ -740,6 +742,7 @@
   let profileTrigger;
   function showProfile(event) {
     profileTrigger = event.currentTarget;
+    device.inspect();
     const user = state.users[state.currentUserId];
     $("#modal-avatar").src = user.avatar || AVATAR_FALLBACK;
     $("#modal-name").textContent = user.name;
@@ -1710,6 +1713,22 @@
      Init
      ========================================================================= */
   const study = window.setupStudy({ api, state, showScreen, returnToSearch, refreshInbox, toast, escapeHtml });
+  const device = window.setupDevice({
+    api,
+    disconnect: (savedToken, endpoint) => fetch(API_BASE + "/push/subscription", {
+      method: "DELETE", keepalive: true,
+      headers: { Authorization: `Bearer ${savedToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint })
+    }),
+    navigate(section) {
+      if (!state.currentUserId || !document.querySelector("#screen-main.active, #screen-chat.active, #screen-study.active")) return false;
+      if (document.querySelector("dialog[open], .modal-overlay:not(.hidden)")) return false;
+      if (section === "study") $("#nav-study").click();
+      else if ($("#screen-chat").classList.contains("active")) leaveChat();
+      else openChatScreen(null);
+      return true;
+    }
+  });
   function showRecovery(message) {
     $("#boot-splash").classList.remove("hidden");
     $("#boot-text").textContent = message;

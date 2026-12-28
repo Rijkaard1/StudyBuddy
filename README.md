@@ -12,6 +12,9 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 ## Features
 
 **Students**
+- Select **Install app** on the login screen or in Profile. On iPhone or iPad, use Safari’s Share menu to add StudyBuddy to the Home Screen, then open the installed app.
+- In Profile, select **Enable notifications** to opt in on this device. The browser asks permission only when you choose this. Alerts cover new direct messages, friend requests, study invitations and room messages. The alert omits student names and message content.
+- Turn notifications off in Profile or sign out to disconnect this device. After the first online visit, the public interface can open offline. Signing in and accessing classmates, messages and rooms require connectivity.
 - Light and dark themes follow the device setting until you choose one. The theme button saves that choice in this browser and applies it to the privacy notice too.
 - On phones and smaller tablets, use Find, Study, Chats and Profile in the bottom bar. Inside a conversation, use the back arrow to return to the chat list.
 - Sign up with email verification, login, forgot password, and change password
@@ -57,6 +60,7 @@ config.js                         Backend URL (local or Render)
 logo/                             Logo and favicon (SVG)
 backend/                          FastAPI backend
   app/main.py                     App setup, demo data, admin account creation
+  app/push.py                    Web Push subscriptions and delivery
   app/rooms.py                   Private study sessions, invitations and group messages
   app/routes.py                   Signup, login, password, profile, user list
   app/chat.py, moderation.py      Friends, messages, polling, chat moderation
@@ -132,6 +136,7 @@ venv\Scripts\python test_safety.py http://127.0.0.1:8008 test_safety.db   # bloc
 | Variable | Purpose |
 |---|---|
 | `DATABASE_URL` | PostgreSQL connection string |
+| `VAPID_SUBJECT` | Optional push contact. Defaults to `https://rijkaard1.github.io`. Use an HTTPS origin without a path or a `mailto:` address. |
 | `SECRET_KEY` | Signs login tokens (Render generates it) |
 | `CORS_ORIGINS` | Allowed website origin, `https://rijkaard1.github.io` |
 | `ADMIN_ID` | Student ID of the admin account |
@@ -146,6 +151,14 @@ venv\Scripts\python test_safety.py http://127.0.0.1:8008 test_safety.db   # bloc
 The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put these values in the code or in the repo.
 
 **Frontend:** push to `main`. GitHub Pages publishes the root folder.
+
+## Installation and notification maintenance
+
+Use HTTPS or localhost. The manifest, service worker and app routes use relative paths for GitHub Pages. When changing a cached file, update its version in the HTML, the asset list and the cache version in `sw.js`. Run `node --test tools/test_pwa.cjs` from the repository root to check offline files and notification routing.
+
+The backend creates a VAPID signing key on first use and keeps it in the database across deployments. Protect the database and its backups. Only the public key is returned to clients. Losing the signing key requires devices to re-subscribe. Push delivery is best effort. A background task sends the alert after the corresponding action succeeds. There is no persistent delivery queue or scheduled reminder service.
+
+Run `python -m unittest test_push` from `backend` with its virtual environment active. It uses an isolated database and a simulated provider. For a device check, install on a supported device, opt in, background the app and use another test account to send a message. Check the notification opens Chats, then disable alerts and confirm they stop.
 
 ## Limitations
 

@@ -12,6 +12,7 @@ from .safety import router as safety_router
 from .netutil import client_ip
 from .routes import router
 from .rooms import router as rooms_router
+from .push import router as push_router
 
 DEMO_USERS = [
     ("6511000001", "Ploy Sirisak", "Computer Science", "Female", "Mon,Wed,Fri", "Tue,Thu"),
@@ -92,6 +93,7 @@ app.include_router(router)
 app.include_router(admin_router)
 app.include_router(chat_router)
 app.include_router(rooms_router)
+app.include_router(push_router)
 app.include_router(safety_router)
 
 

@@ -2,11 +2,11 @@
 import datetime as dt
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy.orm import Session
 
-from . import chat, safety
+from . import chat, safety, push
 from .database import get_db
 from .deps import get_current_user, iso
 from .models import RoomMember, RoomPost, StudyRoom, User, utcnow
@@ -55,7 +55,7 @@ def finished(room):
 
 
 @router.post("")
-def create(data: RoomIn, me: User = Depends(student), db: Session = Depends(get_db)):
+def create(data: RoomIn, tasks: BackgroundTasks, me: User = Depends(student), db: Session = Depends(get_db)):
     chat.check_chat_access(db, me)
     title, place = data.title.strip(), data.place.strip()
     if "\x00" in title + place:
@@ -85,6 +85,7 @@ def create(data: RoomIn, me: User = Depends(student), db: Session = Depends(get_
     db.add(RoomMember(room_id=rid, user_id=me.id, joined=True))
     db.add_all(RoomMember(room_id=rid, user_id=fid) for fid in data.friends)
     db.commit()
+    tasks.add_task(push.notify, me.id, data.friends, "invitation")
     return {"id": rid}
 
 
@@ -144,12 +145,16 @@ def detail(rid: int, me: User = Depends(student), db: Session = Depends(get_db))
 
 
 @router.post("/{rid}/messages")
-def post(rid: int, data: PostIn, me: User = Depends(student), db: Session = Depends(get_db)):
-    access(db, me, rid)
+def post(rid: int, data: PostIn, tasks: BackgroundTasks, me: User = Depends(student), db: Session = Depends(get_db)):
+    room, _ = access(db, me, rid)
     if "\x00" in data.content:
         raise HTTPException(422, "Invalid message.")
     chat.check_chat_access(db, me)
     content = chat.moderate_text(db, me, data.content)
     db.add(RoomPost(room_id=rid, sender=me.id, content=content))
+    hidden = safety.blocked_with(db, room.host)
+    recipients = [uid for uid, in db.query(RoomMember.user_id).filter_by(room_id=rid, joined=True)
+                  if uid not in hidden]
     db.commit()
+    tasks.add_task(push.notify, me.id, recipients, "room")
     return {"sent": True}

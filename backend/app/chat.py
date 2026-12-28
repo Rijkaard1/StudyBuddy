@@ -1,12 +1,12 @@
 import datetime as dt
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
-from . import models, safety
+from . import models, safety, push
 from .database import get_db
 from .deps import account_block_reason, get_current_user, iso, user_out
 from .moderation import violates
@@ -166,7 +166,7 @@ def list_requests(me: models.User = Depends(get_current_user), db: Session = Dep
 
 
 @router.post("/friends/{friend_id}")
-def add_friend(friend_id: str, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+def add_friend(friend_id: str, tasks: BackgroundTasks, me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Send a friend request. (If they already asked me, this simply accepts.)"""
     if friend_id == me.id:
         raise HTTPException(400, "You can't add yourself.")
@@ -191,6 +191,7 @@ def add_friend(friend_id: str, me: models.User = Depends(get_current_user), db: 
         if mine.status == "declined" and now - (mine.responded_at or mine.created_at) >= REREQUEST_AFTER:
             mine.status, mine.created_at, mine.responded_at = "pending", now, None
             db.commit()
+            tasks.add_task(push.notify, me.id, [friend_id], "request")
         # still pending, or declined recently: same quiet answer, nothing changes
     else:
         pending = db.query(models.FriendRequest).filter(
@@ -199,6 +200,7 @@ def add_friend(friend_id: str, me: models.User = Depends(get_current_user), db: 
             raise HTTPException(429, f"You have {MAX_PENDING_OUT} requests waiting. Wait for answers before asking more people.")
         db.add(models.FriendRequest(sender_id=me.id, receiver_id=friend_id))
         db.commit()
+        tasks.add_task(push.notify, me.id, [friend_id], "request")
     return {"status": "requested", "message": f"Request sent to {friend.name}."}
 
 
@@ -306,6 +308,7 @@ def moderate_text(db, me, content):
 def send(
     friend_id: str,
     p: SendIn,
+    tasks: BackgroundTasks,
     me: models.User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -327,5 +330,6 @@ def send(
     db.flush()
     db.add(models.UnreadMessage(message_id=msg.id))
     db.commit()
+    tasks.add_task(push.notify, me.id, [friend_id], "message")
     db.refresh(msg)
     return _msg_out(msg)

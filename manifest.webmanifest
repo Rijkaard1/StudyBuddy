@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "StudyBuddy",
+  "short_name": "StudyBuddy",
+  "description": "Find classmates, schedule study sessions and chat with your group at Kasem Bundit University.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F6F7FB",
+  "theme_color": "#5342E3",
+  "icons": [
+    {
+      "src": "logo/app-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "logo/app-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ]
+}

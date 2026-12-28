@@ -584,6 +584,19 @@ body:has(.modal-overlay:not(.hidden)) { overflow: hidden; }
 .field input::placeholder, .search-bar input::placeholder, .chat-input-row input::placeholder { color: var(--ink-soft); opacity: 1; }
 .mobile-nav .badge { top: 2px; right: auto; left: calc(50% + 6px); }
 
+/* Install and device preferences */
+.app-settings { margin-bottom: 16px; display: grid; gap: 8px; border-block: 1px solid var(--line); padding: 14px 0; }
+.app-settings > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.install-help, .app-settings p { color: var(--ink-soft); font-size: 13px; line-height: 1.5; }
+.app-settings p:empty { display: none; }
+.auth-card .install-help { margin-top: 12px; text-align: center; }
+#offline-notice {
+  position: fixed; z-index: 600; top: max(6px, env(safe-area-inset-top)); left: 50%;
+  width: min(94%, 480px); transform: translateX(-50%); padding: 8px 12px;
+  border-radius: 12px; font-size: 13px; text-align: center; color: white; background: #43358E; pointer-events: none;
+}
+body:has(#offline-notice:not(.hidden)) .topbar { padding-top: 60px; }
+
 /* Study sessions and ongoing rooms */
 #open-study { position: relative; }
 .study-wrap { width: min(980px, 100%); margin: auto; padding: 40px 24px 80px; }

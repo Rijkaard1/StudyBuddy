@@ -3,7 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#5342E3">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="logo/app-180.png">
 <script src="theme.js?v=1"></script>
+<script src="pwa.js?v=1"></script>
 <title>StudyBuddy — Find your study partner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,10 +20,11 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: var(--ink-soft, #6B6B85); font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
 
+<p id="offline-notice" class="hidden" role="status">You’re offline. Reconnect to sign in, refresh matches or send messages.</p>
 <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
 <!-- Shown while a saved login is being checked, so the login form doesn't flash -->
@@ -73,9 +78,11 @@
           <button class="link-btn" id="go-forgot">Forgot password?</button>
           <span class="dot">·</span>
           <button class="link-btn" id="go-contact">Contact</button>
+          <button class="link-btn install-app" type="button">Install app</button>
           <span class="dot">&middot;</span>
           <a class="link-btn" href="privacy.html" target="_blank" rel="noopener">Privacy</a>
         </div>
+        <p class="install-help hidden" role="status"></p>
       </div>
     </div>
   </section>
@@ -446,6 +453,13 @@
       <div><dt>Free days</dt><dd id="modal-free"></dd></div>
       <div><dt>Class days</dt><dd id="modal-class"></dd></div>
     </dl>
+    <div class="app-settings">
+      <div><strong>StudyBuddy on this device</strong><button class="link-btn install-app" type="button">Install app</button></div>
+      <p class="install-help hidden" role="status"></p>
+      <p>Get alerts for messages, friend requests and study invitations. Names and message text stay private.</p>
+      <button class="btn btn-outline btn-block btn-small" type="button" id="push-toggle" disabled>Enable notifications</button>
+      <p id="push-status" role="status"></p>
+    </div>
     <button id="edit-profile-btn" class="btn btn-primary btn-block" style="margin-bottom:10px">Edit profile</button>
     <button id="open-change-password" class="btn btn-outline btn-block">Change password</button>
     <div class="modal-links">
@@ -578,6 +592,6 @@
 
 <script src="config.js?v=15"></script>
 <script src="study.js?v=1"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

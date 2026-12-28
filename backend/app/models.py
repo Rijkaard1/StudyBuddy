@@ -88,6 +88,22 @@ class Message(Base):
     )
 
 
+class PushIdentity(Base):
+    __tablename__ = "push_identity"
+
+    id = Column(Integer, primary_key=True)
+    pem = Column(Text, nullable=False)
+
+
+class PushSubscription(Base):
+    __tablename__ = "push_subscriptions"
+
+    endpoint = Column(String(2048), primary_key=True)
+    user_id = Column(String(32), nullable=False, index=True)
+    p256dh = Column(String(88), nullable=False)
+    auth = Column(String(24), nullable=False)
+
+
 class StudyRoom(Base):
     __tablename__ = "study_rooms"
 

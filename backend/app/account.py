@@ -29,6 +29,7 @@ def erase_account(db: Session, user: models.User) -> str:
     db.query(models.UnreadMessage).filter(
         models.UnreadMessage.message_id.in_(received)).delete(synchronize_session=False)
 
+    db.query(models.PushSubscription).filter_by(user_id=old).delete(synchronize_session=False)
     user.study = None
     db.flush()  # remove subjects before anonymizing the student's primary key
 
