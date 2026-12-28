@@ -82,6 +82,18 @@ check([m["content"] for m in p["messages"]] == ["Sure!"], "poll returns only mes
 check(call("GET", f"/chat/poll?friend={B}&after={m2['id']}", token=ta)[1]["messages"] == [], "poll with nothing new is empty")
 check(call("GET", "/chat/poll", token=ta)[1]["suspendedUntil"] is None, "poll without a friend works")
 
+def unread(token):
+    return call("GET", "/chat/poll", token=token)[1]["friends"][0]["unreadCount"]
+
+
+check(unread(ta) == unread(tb) == 1, "history and polls do not mark incoming messages read")
+check(call("POST", f"/chat/{A}/read?through={m1['id']}", token=tc)[0] == 403, "non-friend cannot acknowledge")
+send(tb, A, "text", "Bring notes")
+for _ in range(2):
+    check(call("POST", f"/chat/{B}/read?through={m2['id']}", token=ta)[0] == 200, "read is idempotent")
+check(unread(login(A, "demo123")) == 1 and unread(tb) == 1, "later arrivals and other inboxes stay unread across logins")
+check(call("POST", f"/chat/{A}/read?through={m1['id']}", token=tb)[0] == 200 and unread(tb) == 0, "badge clears")
+
 # --- content types and limits ---
 check(send(ta, B, "text", "   ")[0] == 422, "empty text rejected")
 check(send(ta, B, "text", "x" * 2001)[0] == 422, "too-long text rejected")

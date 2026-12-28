@@ -155,13 +155,19 @@
   async function api(path, { method = "GET", body } = {}) {
     const headers = { "Content-Type": "application/json" };
     if (token) headers.Authorization = `Bearer ${token}`;
-    let res;
+    const session = token;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 120000);
+    let res, data;
     try {
-      res = await fetch(API_BASE + path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+      res = await fetch(API_BASE + path, { method, headers, signal: controller.signal, body: body ? JSON.stringify(body) : undefined });
+      data = await res.json();
     } catch {
       throw new Error("Can't reach the server. It may be starting up — please try again in a moment.");
+    } finally {
+      clearTimeout(timeout);
     }
-    const data = await res.json().catch(() => ({}));
+    if (session !== token) throw new Error("Session changed.");
     if (!res.ok) {
       if (res.status === 401 && token && !path.startsWith("/auth/login") && !path.startsWith("/users/me/delete")) {
         endSession();
@@ -206,7 +212,7 @@
     state.friendIds = new Set();
     state.requestsIn = [];
     state.requestsOut = new Set();
-    updateRequestBadge();
+    updateInboxBadge();
     stopPolling();
     stopRequestsWatch();
     // Clear the previous user's open conversation.
@@ -236,6 +242,12 @@
     const btn = e.submitter || $("#login-form button[type=submit]");
     errEl.textContent = "";
     setBusy(btn, true);
+    const progress = $("#login-progress");
+    progress.textContent = "Signing in…";
+    progress.classList.remove("hidden");
+    const slow = setTimeout(() => {
+      progress.textContent = "The server may be waking up. This can take a minute or two.";
+    }, 3500);
     try {
       const session = await api("/auth/login", { method: "POST", body: { id, password } });
       if (session.user.role === "admin") {
@@ -247,6 +259,8 @@
       if (err.data && err.data.retryAfter) startLoginLock(err.data.retryAfter);
       else errEl.textContent = err.message;
     } finally {
+      clearTimeout(slow);
+      progress.classList.add("hidden");
       if (!loginLockTimer) setBusy(btn, false);   // stay disabled while the lock countdown runs
     }
   });
@@ -279,13 +293,12 @@
     $("#topbar-avatar").src = user.avatar || AVATAR_FALLBACK;
     $("#topbar-name").textContent = user.name.split(" ")[0];
     populateFilterOptions();
-    try {
-      await refreshDirectory();
-      await refreshFriends();
-    } catch (err) {
-      toast(err.message, "warn");
+    const results = await Promise.allSettled([refreshDirectory(), refreshInbox()]);
+    if (!token) return;
+    if (results.some((r) => r.status === "rejected")) {
+      showRecovery("Couldn’t load your classmates or chats. Check your connection and try again.");
+      return;
     }
-    try { await refreshRequests(); } catch { /* shown on the next check */ }
     runSearch();
     showScreen("screen-main");
     startRequestsWatch();
@@ -921,7 +934,7 @@
         return;
       }
       const res = await api(`/friends/${id}`, { method: "POST" });
-      await Promise.all([refreshFriends(), refreshRequests()]);
+      await refreshInbox();
       if (res.status === "friends") { await openChatScreen(friendId); return; }
       runSearch();
       toast(res.message + " You can chat once they accept.", "success", 5000);
@@ -937,26 +950,30 @@
   function applyRequests(r) {
     state.requestsIn = (r.incoming || []).map(remember);
     state.requestsOut = new Set(r.outgoing || []);
-    updateRequestBadge();
+    updateInboxBadge();
   }
 
   async function refreshRequests() {
     applyRequests(await api("/friends/requests"));
   }
 
-  function updateRequestBadge() {
+  function updateInboxBadge() {
     const badge = $("#chat-badge");
-    const n = state.requestsIn.length;
+    const requests = state.requestsIn.length;
+    const unread = state.friends.reduce((sum, f) => sum + (f.unreadCount || 0), 0);
+    const n = requests + unread;
     badge.textContent = n > 9 ? "9+" : String(n);
     badge.classList.toggle("hidden", n === 0);
-    $("#open-chat-btn").title = n ? `Messages (${n} new request${n === 1 ? "" : "s"})` : "Messages";
+    const label = `Messages, ${unread} unread, ${requests} friend request${requests === 1 ? "" : "s"}`;
+    $("#open-chat-btn").title = label;
+    $("#open-chat-btn").setAttribute("aria-label", label);
   }
 
   async function answerRequest(senderId, accept) {
     const id = encodeURIComponent(senderId);
     try {
       const res = await api(`/friends/requests/${id}/${accept ? "accept" : "decline"}`, { method: "POST" });
-      await Promise.all([refreshFriends(), refreshRequests()]);
+      await refreshInbox();
       renderFriendsList();
       toast(res.message, accept ? "success" : "info");
       if (accept) await selectChatFriend(senderId);
@@ -970,10 +987,12 @@
   let requestsTimer = null;
   function startRequestsWatch() {
     stopRequestsWatch();
+    let checking = false;
     requestsTimer = setInterval(async () => {
-      if (!token || document.hidden || pollTimer || !$("#screen-main").classList.contains("active")) return;
+      if (checking || !token || document.hidden || pollTimer || !$("#screen-main").classList.contains("active")) return;
       const before = JSON.stringify([state.requestsIn.map((r) => r.id), [...state.requestsOut], [...state.friendIds]]);
-      try { await Promise.all([refreshRequests(), refreshFriends()]); } catch { return; }
+      checking = true;
+      try { await refreshInbox(); } catch { return; } finally { checking = false; }
       const after = JSON.stringify([state.requestsIn.map((r) => r.id), [...state.requestsOut], [...state.friendIds]]);
       if (before !== after && $("#screen-main").classList.contains("active")) runSearch();
     }, 8000);
@@ -1002,7 +1021,7 @@
   $("#chat-back-btn").addEventListener("click", () => {
     stopPolling();
     showScreen("screen-main");
-    Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]).then(() => runSearch()).catch(() => {});
+    Promise.all([refreshInbox(), refreshDirectory()]).then(() => runSearch()).catch(() => {});
   });
 
   // Phones show one pane at a time: this goes back from a conversation to the list.
@@ -1017,20 +1036,26 @@
     state.friendIds = new Set(list.map((f) => f.id));
   }
 
-  async function refreshFriends() {
-    applyFriends(await api("/friends"));
+  let inboxVersion = 0;
+  async function refreshInbox() {
+    const version = ++inboxVersion;
+    const data = await api("/chat/poll");
+    if (version !== inboxVersion) return;
+    applyFriends(data.friends);
+    applyRequests(data.requests);
   }
 
   async function openChatScreen(friendId) {
     try {
-      await Promise.all([refreshFriends(), refreshRequests()]);
+      await refreshInbox();
     } catch (err) {
       toast(err.message, "warn");
     }
+    if (!token) return;
     renderFriendsList();
     showScreen("screen-chat");
     if (friendId && state.friendIds.has(friendId)) await selectChatFriend(friendId);
-    startPolling();
+    if (token && $("#screen-chat").classList.contains("active")) startPolling();
   }
 
   function startPolling() {
@@ -1052,6 +1077,7 @@
       if (friendId) q.set("friend", friendId);
       const data = await api(`/chat/poll?${q}`);
       if (!pollTimer) return;                       // left the chat while waiting
+      inboxVersion++;
       applyFriends(data.friends);
       if (data.requests) applyRequests(data.requests);
       if (state.activeChatFriendId && !state.friendIds.has(state.activeChatFriendId)) {
@@ -1061,7 +1087,7 @@
       }
       renderFriendsList();
       applyChatAvailability();
-      if (friendId === state.activeChatFriendId) data.messages.forEach(appendMessage);
+      if (friendId && friendId === state.activeChatFriendId) displayBatch(friendId, data.messages);
       setChatSuspension(data.suspendedUntil);
     } catch {
       /* transient network error: try again on the next tick */
@@ -1141,6 +1167,13 @@
           <div class="fi-last">${summarizeLast(friend)}</div>
         </div>
       `;
+      if (friend.unreadCount) {
+        const count = document.createElement("span");
+        count.className = "badge";
+        count.textContent = friend.unreadCount > 99 ? "99+" : String(friend.unreadCount);
+        count.setAttribute("aria-label", `${friend.unreadCount} unread messages`);
+        item.appendChild(count);
+      }
       item.addEventListener("click", () => selectChatFriend(friend.id));
       wrap.appendChild(item);
     });
@@ -1182,16 +1215,34 @@
     try {
       const history = await api(`/chat/${encodeURIComponent(friendId)}/messages`);
       if (state.activeChatFriendId !== friendId) return;   // switched chats meanwhile
-      history.forEach(appendMessage);
+      displayBatch(friendId, history);
     } catch (err) {
       toast(err.message, "warn");
     }
   }
 
+  // Advance the poll cursor only from ordered server batches. A send response
+  // can arrive before an earlier incoming message has been fetched.
+  function displayBatch(friendId, messages) {
+    for (const m of messages) {
+      appendMessage(m);
+      lastMsgId = Math.max(lastMsgId, m.id);
+    }
+    const friend = state.friends.find((f) => f.id === friendId);
+    if (!friend?.unreadCount || !lastMsgId || document.hidden ||
+        !$("#screen-chat").classList.contains("active")) return;
+    api(`/chat/${encodeURIComponent(friendId)}/read?through=${lastMsgId}`, { method: "POST" })
+      .then(() => {
+        if (!state.friends.includes(friend)) return;
+        friend.unreadCount = 0;
+        updateInboxBadge();
+        renderFriendsList();
+      }).catch(() => { /* retry on the next visible poll */ });
+  }
+
   function appendMessage(m) {
     if (shownIds.has(m.id)) return;
     shownIds.add(m.id);
-    lastMsgId = Math.max(lastMsgId, m.id);
 
     const div = document.createElement("div");
     div.className = "msg " + (m.from === state.currentUserId ? "me" : "them");
@@ -1327,7 +1378,7 @@
       await api(`/blocks/${encodeURIComponent(f.id)}`, { method: "POST" });
       closeBlock();
       leaveChat();
-      await Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]);
+      await Promise.all([refreshInbox(), refreshDirectory()]);
       renderFriendsList();
       toast(`${f.name} is blocked. You can unblock them from your profile.`, "success", 6000);
     } catch (err) {
@@ -1386,7 +1437,7 @@
         try {
           await api(`/blocks/${encodeURIComponent(u.id)}`, { method: "DELETE" });
           toast(`${u.name} is unblocked.`, "success");
-          await Promise.all([refreshFriends(), refreshDirectory(), refreshRequests()]);
+          await Promise.all([refreshInbox(), refreshDirectory()]);
           runSearch();
           renderBlockedList();
         } catch (err) { toast(err.message, "warn"); ev.currentTarget.disabled = false; }
@@ -1525,21 +1576,37 @@
   /* =========================================================================
      Init
      ========================================================================= */
-  // Restore a previous session, if any.
-  (async () => {
-    if (!token) return showScreen("screen-login");
-    // The free server sleeps when idle; tell the user why this may take a moment.
+  function showRecovery(message) {
+    $("#boot-splash").classList.remove("hidden");
+    $("#boot-text").textContent = message;
+    $("#boot-actions").classList.remove("hidden");
+  }
+
+  async function restoreSession() {
+    $("#boot-actions").classList.add("hidden");
+    $("#boot-text").textContent = "Loading…";
     const slow = setTimeout(() => {
-      $("#boot-text").textContent = "Waking up the server… this can take up to a minute.";
+      $("#boot-text").textContent = "Waking up the server… this can take a minute or two.";
     }, 3500);
     try {
       const me = remember(await api("/users/me"));
       state.currentUserId = me.id;
       await logIn();
-    } catch {
-      endSession();
+    } catch (err) {
+      // api() clears invalid sessions on 401. Keep the saved login on network failures.
+      if (token) showRecovery("Couldn’t reconnect. Your login is saved. Try again when you’re online.");
+      else $("#login-error").textContent = err.message;
     } finally {
       clearTimeout(slow);
     }
-  })();
+  }
+
+  $("#boot-retry").addEventListener("click", restoreSession);
+  $("#boot-logout").addEventListener("click", endSession);
+  if (token) restoreSession();
+  else {
+    showScreen("screen-login");
+    // Start a sleeping service while the student fills out the form.
+    fetch(API_BASE + "/health", { cache: "no-store" }).catch(() => {});
+  }
 })();

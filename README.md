@@ -7,7 +7,7 @@ Find the right classmate to study with at Kasem Bundit University, by major, fre
 
 The frontend is a static site on GitHub Pages. User accounts are stored by a FastAPI backend on Render, which uses a PostgreSQL database.
 
-> The free Render tier sleeps after about 15 minutes of no use, so the first request after a quiet period can take 30 to 60 seconds.
+> The free Render tier sleeps after about 15 minutes of no use, so the first request after a quiet period can take over a minute. Opening the login page starts the service in the background. If reconnecting fails, students can retry without losing their saved login.
 
 ## Features
 
@@ -21,9 +21,11 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Privacy notice (`privacy.html`) that students must accept at sign-up; the acceptance and its version are recorded
 - Edit your profile any time from the profile popup: name, gender, major, free days, class days, and photo (with live preview and a Remove photo button)
 - Search classmates by name or major, and filter by major and free day
-- Add friends and chat: text, emoji, stickers, and voice messages (up to about 30 seconds)
+- Send and accept friend requests before chatting. Chat supports text, emoji, stickers, and voice messages (up to about 30 seconds)
 - Friends and messages are saved in the database, so chats are still there after a reload or on another device
-- New messages appear within about 3 seconds (the chat refreshes by polling)
+- Chat refreshes every 3 seconds. The search screen checks for updates every 8 seconds while visible.
+- The Messages badge totals incoming friend requests and unread messages. Individual chats show unread counts that sync across devices. Opening a visible chat marks incoming messages through the latest loaded message as read.
+- On backend startup, `create_all` adds the `unread_messages` table. Only messages sent after the update count as unread.
 - Server-side chat moderation: a banned-word filter, with a 30-minute chat suspension after 3 violations
 
 **Admin**
@@ -143,7 +145,6 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 
 - Chat uses polling (every 3 seconds), not real-time WebSockets, so messages can take a few seconds to appear.
 - Voice messages are stored in the database and limited to about 30 seconds.
-- Anyone can start a chat with anyone: adding a friend is instant, with no request and accept step.
 - Emails are sent from a single verified address (no custom domain), so some may land in spam. A custom domain with SPF/DKIM would improve delivery.
 - If Brevo is down or the settings are missing, signup and password resets fail with an error instead of falling back.
 - Image moderation is a placeholder that always passes.
@@ -153,5 +154,5 @@ The admin account is created from `ADMIN_ID` and `ADMIN_PASSWORD`. Never put the
 
 ## Next steps
 
-- Real-time chat over WebSockets, unread counts, and friend requests
+- Real-time chat over WebSockets
 - Send emails from a custom domain for better delivery

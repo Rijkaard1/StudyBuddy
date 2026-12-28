@@ -401,6 +401,8 @@ input, select { font-family: inherit; }
 .friends-panel-header { display: flex; align-items: center; gap: 12px; padding: 18px 20px; font-family: var(--font-display); font-weight: 800; font-size: 18px; border-bottom: 1px solid var(--line); }
 .friends-list { overflow-y: auto; flex: 1; padding: 8px; }
 .friend-item { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; transition: background .15s ease; }
+.friend-item > div { flex: 1; min-width: 0; }
+.friend-item .badge { position: static; flex-shrink: 0; }
 .friend-item:hover { background: var(--bg); cursor: pointer; }
 .friend-item.active { background: var(--brand-50); }
 .friend-item img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: var(--brand-100); }

@@ -17,6 +17,10 @@ def erase_account(db: Session, user: models.User) -> str:
     old = user.id
     new = "deleted-" + secrets.token_hex(6)
 
+    received = db.query(models.Message.id).filter(models.Message.receiver_id == old)
+    db.query(models.UnreadMessage).filter(
+        models.UnreadMessage.message_id.in_(received)).delete(synchronize_session=False)
+
     # Chats: the other person keeps them, now pointing at the anonymous placeholder.
     db.query(models.Message).filter(models.Message.sender_id == old).update(
         {"sender_id": new}, synchronize_session=False)

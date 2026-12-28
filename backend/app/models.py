@@ -54,6 +54,13 @@ class FriendRequest(Base):
     responded_at = Column(DateTime, nullable=True)
 
 
+class UnreadMessage(Base):
+    """Only new messages get a marker, so existing history starts as read."""
+    __tablename__ = "unread_messages"
+
+    message_id = Column(BigInteger, primary_key=True, autoincrement=False)
+
+
 class Message(Base):
     __tablename__ = "messages"
 

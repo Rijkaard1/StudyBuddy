@@ -15,7 +15,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: #6B6B85; font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
 
@@ -25,6 +25,10 @@
 <div id="boot-splash" class="boot-splash" role="status">
   <img src="logo/logo-icon.svg" alt="StudyBuddy" class="boot-logo">
   <p id="boot-text" class="boot-text">Loading…</p>
+  <div id="boot-actions" class="hidden">
+    <button type="button" class="btn btn-primary" id="boot-retry">Try again</button>
+    <button type="button" class="btn" id="boot-logout">Sign out</button>
+  </div>
 </div>
 
 <div id="app">
@@ -53,6 +57,7 @@
             <span>Password</span>
             <input id="login-password" type="password" placeholder="Your password" required autocomplete="current-password">
           </label>
+          <p id="login-progress" class="boot-text hidden" role="status"></p>
           <p id="login-error" class="error-text" role="alert"></p>
           <button type="submit" class="btn btn-primary btn-block">Login</button>
         </form>
@@ -469,6 +474,6 @@
 </div>
 
 <script src="config.js?v=15"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

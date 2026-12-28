@@ -3,7 +3,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import and_, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
 from . import models, safety
@@ -77,28 +77,32 @@ def _chat_suspended_until(db: Session, user_id: str) -> Optional[dt.datetime]:
 def _friends_payload(db: Session, me: models.User) -> list:
     out = []
     hidden = safety.blocked_with(db, me.id)          # blocked either way: gone from the list, chat kept
-    for fid in _friend_ids(db, me.id):
-        if fid in hidden:
-            continue
-        friend = db.get(models.User, fid)
-        deleted = bool(friend and friend.role == "deleted")
+    ids = set(_friend_ids(db, me.id)) - hidden
+    if not ids:
+        return []
+    # Batch previews and unread counts instead of querying each friend separately.
+    m = models.Message
+    peer = case((m.sender_id == me.id, m.receiver_id), else_=m.sender_id)
+    latest = db.query(func.max(m.id)).filter(or_(
+        m.sender_id == me.id, m.receiver_id == me.id)).group_by(peer)
+    previews = {other: msg for other, msg in db.query(peer, m).filter(m.id.in_(latest))}
+    unread = dict(db.query(m.sender_id, func.count(m.id))
+                  .join(models.UnreadMessage, models.UnreadMessage.message_id == m.id)
+                  .filter(m.receiver_id == me.id).group_by(m.sender_id).all())
+    for friend in db.query(models.User).filter(models.User.id.in_(ids)).order_by(models.User.id):
+        fid = friend.id
+        deleted = friend.role == "deleted"
         if not deleted and not _usable(db, friend):
             continue
-        last = (
-            db.query(models.Message)
-            .filter(or_(
-                and_(models.Message.sender_id == me.id, models.Message.receiver_id == fid),
-                and_(models.Message.sender_id == fid, models.Message.receiver_id == me.id),
-            ))
-            .order_by(models.Message.id.desc()).first()
-        )
+        last = previews.get(fid)
         last_out = None
         if last:
             last_out = {
                 "from": last.sender_id, "type": last.type, "ts": iso(last.created_at),
                 "text": last.content[:80] if last.type == "text" else "",
             }
-        out.append({**user_out(friend), "email": "", "deleted": deleted, "lastMessage": last_out})
+        out.append({**user_out(friend), "email": "", "deleted": deleted, "lastMessage": last_out,
+                    "unreadCount": unread.get(fid, 0)})
     out.sort(key=lambda f: (f["lastMessage"] or {}).get("ts") or "", reverse=True)
     return out
 
@@ -245,6 +249,19 @@ def history(friend_id: str, me: models.User = Depends(get_current_user), db: Ses
     return _messages(db, me.id, friend_id, 0)
 
 
+@router.post("/chat/{friend_id}/read")
+def mark_read(friend_id: str, through: int = Query(gt=0, le=2**63 - 1),
+              me: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    _require_friend(db, me, friend_id, allow_deleted=True)
+    received = db.query(models.Message.id).filter(
+        models.Message.receiver_id == me.id, models.Message.sender_id == friend_id,
+        models.Message.id <= through)
+    db.query(models.UnreadMessage).filter(
+        models.UnreadMessage.message_id.in_(received)).delete(synchronize_session=False)
+    db.commit()
+    return {"through": through}
+
+
 @router.post("/chat/{friend_id}/messages")
 def send(
     friend_id: str,
@@ -289,6 +306,8 @@ def send(
 
     msg = models.Message(sender_id=me.id, receiver_id=friend_id, type=p.type, content=content)
     db.add(msg)
+    db.flush()
+    db.add(models.UnreadMessage(message_id=msg.id))
     db.commit()
     db.refresh(msg)
     return _msg_out(msg)
