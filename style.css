@@ -584,6 +584,59 @@ body:has(.modal-overlay:not(.hidden)) { overflow: hidden; }
 .field input::placeholder, .search-bar input::placeholder, .chat-input-row input::placeholder { color: var(--ink-soft); opacity: 1; }
 .mobile-nav .badge { top: 2px; right: auto; left: calc(50% + 6px); }
 
+/* Study sessions and ongoing rooms */
+#open-study { position: relative; }
+.study-wrap { width: min(980px, 100%); margin: auto; padding: 40px 24px 80px; }
+.study-intro {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: 30px; background: var(--grad-soft); border: 1px solid var(--line); border-radius: var(--radius-md);
+}
+.study-intro h1 { font-size: clamp(26px, 4vw, 38px); margin-bottom: 6px; }
+.study-intro .btn { flex-shrink: 0; }
+.study-intro p, .study-empty p, .study-card p, #study-status, .study-dialog small,
+#room-info, #room-members, #study-friends p { color: var(--ink-soft); font-size: 14px; line-height: 1.55; }
+#study-status { margin: 14px 0; font-size: 13px; }
+#study-list h2 { margin: 26px 0 14px; font-size: 20px; }
+#study-list h2 span { font: 600 14px var(--font-body); color: var(--ink-soft); }
+.study-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); gap: 16px; }
+.study-card, .study-empty {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm); padding: 22px; overflow-wrap: anywhere;
+}
+.study-empty { padding: 28px 18px 50px; text-align: center; }
+.study-card { display: flex; flex-direction: column; gap: 5px; }
+.study-card h3 { margin: 4px 0; font-size: 21px; }
+.study-card .study-date { color: var(--brand-600); font-weight: 700; font-size: 13px; }
+.study-card .study-conflict { color: var(--red); }
+.study-actions { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding-top: 16px; margin-top: auto; }
+.study-dialog {
+  width: min(520px, 94vw); max-width: none; max-height: 92dvh;
+  color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 22px; box-shadow: var(--shadow-pop); padding: 26px; overflow-wrap: anywhere;
+}
+.study-dialog::backdrop { background: rgba(12, 10, 34, .55); backdrop-filter: blur(5px); }
+body:has(.study-dialog[open]) { overflow: hidden; }
+.study-dialog h2 { padding-right: 40px; font-size: 22px; margin-bottom: 14px; }
+#study-form .tab-row { margin-bottom: 0; }
+#study-form small { font-size: 13px; }
+#study-form .field-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+#study-form .field input, #study-form .field select { width: 100%; padding: 11px; }
+#study-zone { margin-top: -10px; }
+#study-friends { display: grid; gap: 5px; max-height: 155px; overflow-y: auto; }
+#study-friends label { background: var(--bg); color: var(--ink); padding: 10px; border-radius: 10px; }
+#study-friends label:has(:checked) { background: var(--brand-50); }
+#study-chat[open] { display: flex; flex-direction: column; width: min(640px, 96vw); height: min(740px, 92dvh); gap: 10px; }
+#room-title { margin-bottom: 0; }
+#study-chat details { max-height: 22dvh; overflow: auto; flex-shrink: 0; }
+#room-count { cursor: pointer; color: var(--brand-600); font-size: 14px; font-weight: 700; }
+#room-posts { overflow: auto; flex: 1; min-height: 100px; background: var(--bg); border-radius: 14px; padding: 14px; }
+.room-post { padding: 10px 14px; border-radius: 14px; margin-bottom: 10px; background: var(--surface); width: fit-content; max-width: 88%; }
+.room-post.mine { margin-left: auto; background: var(--brand-100); }
+.room-post small { font-size: 12px; }
+.room-post p { font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+#room-form { display: flex; gap: 8px; }
+#room-input { flex: 1; min-width: 0; font-size: 16px; padding: 12px; background: var(--bg); border-radius: 12px; border: 1px solid var(--line); color: var(--ink); }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 860px) {
   .auth-shell { grid-template-columns: minmax(0, 1fr); }
@@ -594,6 +647,10 @@ body:has(.modal-overlay:not(.hidden)) { overflow: hidden; }
   :root { --nav-height: calc(68px + env(safe-area-inset-bottom, 0px)); }
   .topbar { padding: max(10px, env(safe-area-inset-top)) 16px 10px; }
   .topbar-actions { gap: 8px; }
+  #open-study { display: none; }
+  .study-wrap { padding: 18px 16px calc(var(--nav-height) + 22px); }
+  .study-dialog { padding: 20px 16px; }
+  .study-intro { padding: 20px; flex-wrap: wrap; gap: 14px; }
   .profile-chip, #open-chat-btn, #chat-back-btn { display: none; }
   .mobile-nav:not([hidden]) {
     position: fixed; inset: auto 0 0; z-index: 20; display: flex;
@@ -638,6 +695,8 @@ body:has(.modal-overlay:not(.hidden)) { overflow: hidden; }
 }
 
 @media (max-width: 540px) {
+  #study-form .field-grid { grid-template-columns: minmax(0, 1fr); }
+  .study-intro .btn { width: 100%; }
   .code-inputs { gap: 5px; }
   .code-inputs input { height: 48px; padding: 0; }
   .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }

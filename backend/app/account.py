@@ -17,6 +17,14 @@ def erase_account(db: Session, user: models.User) -> str:
     old = user.id
     new = "deleted-" + secrets.token_hex(6)
 
+    # Closing hosted rooms removes their invitations and history. Elsewhere
+    # preserve the group conversation under the same anonymous identity as DMs.
+    from .rooms import remove_rooms
+    hosted = [rid for rid, in db.query(models.StudyRoom.id).filter_by(host=old)]
+    remove_rooms(db, hosted)
+    db.query(models.RoomMember).filter_by(user_id=old).delete(synchronize_session=False)
+    db.query(models.RoomPost).filter_by(sender=old).update({"sender": new}, synchronize_session=False)
+
     received = db.query(models.Message.id).filter(models.Message.receiver_id == old)
     db.query(models.UnreadMessage).filter(
         models.UnreadMessage.message_id.in_(received)).delete(synchronize_session=False)

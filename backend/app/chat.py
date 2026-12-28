@@ -126,7 +126,7 @@ def list_friends(me: models.User = Depends(get_current_user), db: Session = Depe
     return _friends_payload(db, me)
 
 
-def _requests_payload(db: Session, me: models.User) -> dict:
+def _requests_payload(db: Session, me: models.User, include_study=False) -> dict:
     """Pending requests TO me (full cards) and the ids I have asked (pending or quietly declined:
     a declined request looks the same to its sender)."""
     hidden = safety.blocked_with(db, me.id)
@@ -141,7 +141,17 @@ def _requests_payload(db: Session, me: models.User) -> dict:
         incoming.append({**user_out(u), "email": "", "ts": iso(r.created_at)})
     outgoing = [r.receiver_id for r in db.query(models.FriendRequest)
                 .filter(models.FriendRequest.sender_id == me.id).all() if r.receiver_id not in hidden]
-    return {"incoming": incoming, "outgoing": outgoing}
+    if not include_study:
+        return {"incoming": incoming, "outgoing": outgoing}
+    invitations = (db.query(models.StudyRoom.starts, models.StudyRoom.minutes)
+                   .join(models.RoomMember, models.RoomMember.room_id == models.StudyRoom.id)
+                   .join(models.User, models.User.id == models.StudyRoom.host)
+                   .filter(models.RoomMember.user_id == me.id, models.RoomMember.joined.is_(False),
+                           models.User.status == "active", ~models.StudyRoom.host.in_(hidden)))
+    now = models.utcnow()
+    count = sum(1 for start, minutes in invitations
+                if not start or start + dt.timedelta(minutes=minutes) > now)
+    return {"incoming": incoming, "outgoing": outgoing, "studyInvites": count}
 
 
 def _connect(db: Session, x: str, y: str):
@@ -240,7 +250,7 @@ def poll(
             messages = _messages(db, me.id, friend, after)
     until = _chat_suspended_until(db, me.id)
     return {"friends": _friends_payload(db, me), "messages": messages, "suspendedUntil": iso(until),
-            "requests": _requests_payload(db, me)}
+            "requests": _requests_payload(db, me, include_study=True)}
 
 
 @router.get("/chat/{friend_id}/messages")
@@ -262,6 +272,36 @@ def mark_read(friend_id: str, through: int = Query(gt=0, le=2**63 - 1),
     return {"through": through}
 
 
+def check_chat_access(db, me):
+    until = _chat_suspended_until(db, me.id)
+    if until:
+        raise HTTPException(423, {"message": "You're temporarily suspended from chat.", "suspendedUntil": iso(until)})
+
+
+def moderate_text(db, me, content):
+    content = content.strip()
+    if not content:
+        raise HTTPException(422, "Message is empty.")
+    if len(content) > MAX_TEXT:
+        raise HTTPException(422, f"Message is too long (max {MAX_TEXT} characters).")
+    if violates(content):
+        pen = db.get(models.ChatPenalty, me.id) or models.ChatPenalty(user_id=me.id, violations=0)
+        pen.violations += 1
+        suspended_until = None
+        if pen.violations >= STRIKES_BEFORE_SUSPENSION:
+            pen.suspended_until = models.utcnow() + CHAT_SUSPENSION
+            pen.violations = 0
+            suspended_until = pen.suspended_until
+        db.add(pen)
+        db.commit()
+        raise HTTPException(422, {
+            "message": "Your message does not meet our system guidelines",
+            "violation": True,
+            "suspendedUntil": iso(suspended_until),
+        })
+    return content
+
+
 @router.post("/chat/{friend_id}/messages")
 def send(
     friend_id: str,
@@ -271,32 +311,10 @@ def send(
 ):
     _require_friend(db, me, friend_id)
 
-    until = _chat_suspended_until(db, me.id)
-    if until:
-        raise HTTPException(423, {"message": "You're temporarily suspended from chat.", "suspendedUntil": iso(until)})
-
+    check_chat_access(db, me)
     content = p.content
     if p.type == "text":
-        content = content.strip()
-        if not content:
-            raise HTTPException(422, "Message is empty.")
-        if len(content) > MAX_TEXT:
-            raise HTTPException(422, f"Message is too long (max {MAX_TEXT} characters).")
-        if violates(content):
-            pen = db.get(models.ChatPenalty, me.id) or models.ChatPenalty(user_id=me.id, violations=0)
-            pen.violations += 1
-            suspended_until = None
-            if pen.violations >= STRIKES_BEFORE_SUSPENSION:
-                pen.suspended_until = models.utcnow() + CHAT_SUSPENSION
-                pen.violations = 0
-                suspended_until = pen.suspended_until
-            db.add(pen)
-            db.commit()
-            raise HTTPException(422, {
-                "message": "Your message does not meet our system guidelines",
-                "violation": True,
-                "suspendedUntil": iso(suspended_until),
-            })
+        content = moderate_text(db, me, content)
     elif p.type == "gif":
         if not content.startswith("data:image/") or len(content) > MAX_GIF:
             raise HTTPException(422, "Invalid sticker.")

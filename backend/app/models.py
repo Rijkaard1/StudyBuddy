@@ -88,6 +88,36 @@ class Message(Base):
     )
 
 
+class StudyRoom(Base):
+    __tablename__ = "study_rooms"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    host = Column(String(32), nullable=False, index=True)
+    title = Column(String(80), nullable=False)
+    starts = Column(DateTime)  # UTC, null for ongoing rooms
+    minutes = Column(Integer)
+    place = Column(String(120), nullable=False)
+    __table_args__ = {"sqlite_autoincrement": True}
+
+
+class RoomMember(Base):
+    __tablename__ = "room_members"
+
+    room_id = Column(Integer, ForeignKey("study_rooms.id", ondelete="CASCADE"), primary_key=True)
+    user_id = Column(String(32), primary_key=True, index=True)
+    joined = Column(Boolean, nullable=False, default=False)
+
+
+class RoomPost(Base):
+    __tablename__ = "room_posts"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    room_id = Column(Integer, ForeignKey("study_rooms.id", ondelete="CASCADE"), nullable=False, index=True)
+    sender = Column(String(32), nullable=False, index=True)
+    content = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=utcnow)
+
+
 class ChatPenalty(Base):
     """Moderation strikes and chat suspensions (separate from account status)."""
     __tablename__ = "chat_penalties"

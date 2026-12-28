@@ -11,6 +11,7 @@ from .chat import router as chat_router
 from .safety import router as safety_router
 from .netutil import client_ip
 from .routes import router
+from .rooms import router as rooms_router
 
 DEMO_USERS = [
     ("6511000001", "Ploy Sirisak", "Computer Science", "Female", "Mon,Wed,Fri", "Tue,Thu"),
@@ -90,6 +91,7 @@ app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], a
 app.include_router(router)
 app.include_router(admin_router)
 app.include_router(chat_router)
+app.include_router(rooms_router)
 app.include_router(safety_router)
 
 

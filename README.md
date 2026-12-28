@@ -13,7 +13,7 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 
 **Students**
 - Light and dark themes follow the device setting until you choose one. The theme button saves that choice in this browser and applies it to the privacy notice too.
-- On phones and smaller tablets, use Find, Chats and Profile in the bottom bar. Inside a conversation, use the back arrow to return to the chat list.
+- On phones and smaller tablets, use Find, Study, Chats and Profile in the bottom bar. Inside a conversation, use the back arrow to return to the chat list.
 - Sign up with email verification, login, forgot password, and change password
 - Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
@@ -23,6 +23,8 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Privacy notice (`privacy.html`) that students must accept at sign-up; the acceptance and its version are recorded
 - Edit your profile any time from the profile popup: name, gender, major, optional subjects, free days, class days, and photo (with live preview and a Remove photo button)
 - Search classmates by name, subject or major. Combine subject, major and free-day filters.
+- Open Study to schedule a session or create an ongoing group room. Invite 1–11 accepted friends. The time picker uses your device time zone and the server stores UTC. The app warns about overlapping sessions.
+- Invited students can accept or decline. Members see the latest 100 text messages, refreshed every four seconds while the room is visible. Members can leave. Hosts can close a room and delete its history. A scheduled room remains accessible after the session ends.
 - Add up to eight subjects (60 characters each) in Edit profile. Subject matching ignores case and extra spaces. Use the same course name or code as your classmates.
 - The match percentage shows how much of your profile a classmate matches. Shared subjects account for 45 points, shared free days for 40, and the same major for 15. Subjects and days earn proportional credit. A category you skip is excluded from the denominator. A major alone does not generate a percentage.
 - Existing accounts start with no subjects. Startup creates the separate `study_subjects` table. Older clients can edit profiles without clearing subjects.
@@ -48,13 +50,14 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 ## Project structure
 
 ```
-index.html, style.css, app.js     Student app
+index.html, style.css, app.js, study.js     Student app
 admin.html, admin.css, admin.js   Admin dashboard
 privacy.html                      Privacy notice
 config.js                         Backend URL (local or Render)
 logo/                             Logo and favicon (SVG)
 backend/                          FastAPI backend
   app/main.py                     App setup, demo data, admin account creation
+  app/rooms.py                   Private study sessions, invitations and group messages
   app/routes.py                   Signup, login, password, profile, user list
   app/chat.py, moderation.py      Friends, messages, polling, chat moderation
   app/codes.py, emailer.py        Verification codes and sending them by email
@@ -66,7 +69,7 @@ backend/                          FastAPI backend
   app/deps.py                     Login checks, suspension rules, admin guard
   app/models.py, schemas.py       Database table and request validation
   app/database.py, security.py    Database connection, password hashing, tokens
-  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py, test_activity.py, test_safety.py   Smoke tests
+  test_api.py, test_admin.py, test_chat.py, test_email.py, test_throttle.py, test_throttle_unit.py, test_profile.py, test_delete.py, test_activity.py, test_safety.py, test_rooms.py   Smoke tests
 render.yaml                       Render deployment settings
 ```
 

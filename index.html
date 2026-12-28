@@ -16,7 +16,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: var(--ink-soft, #6B6B85); font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=20">
+<link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
 
@@ -256,6 +256,7 @@
       <div class="topbar-brand"><img src="logo/logo-icon.svg" alt="" class="topbar-logo"><span>Study<strong>Buddy</strong></span></div>
       <nav class="topbar-actions">
         <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
+        <button type="button" id="open-study" class="btn btn-outline btn-small">Study<span class="badge hidden study-badge"></span></button>
         <button id="open-chat-btn" class="icon-btn chat-btn" title="Messages"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg><span id="chat-badge" class="badge hidden" aria-live="polite">0</span></button>
         <button id="logout-btn" class="link-btn">Log out</button>
       </nav>
@@ -294,6 +295,63 @@
     </div>
 
     <div id="results-grid" class="results-grid"></div>
+  </section>
+
+  <section id="screen-study" class="screen">
+    <header class="topbar">
+      <button class="link-btn" id="study-back">← Find classmates</button>
+      <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
+    </header>
+    <div class="study-wrap">
+      <div class="study-intro">
+        <div><h1>Study together</h1><p>Plan a session or keep an ongoing room for your group.</p></div>
+        <button class="btn btn-primary" id="study-new">+ Create</button>
+      </div>
+      <p id="study-status" role="status"></p>
+      <div id="study-list"></div>
+    </div>
+    <dialog id="study-create" class="study-dialog" aria-labelledby="create-title">
+      <button class="modal-close" aria-label="Close" type="button">✕</button>
+      <h2 id="create-title">Invite friends</h2>
+      <form class="stack" id="study-form">
+        <div class="tab-row">
+          <button type="button" id="mode-session" class="tab-btn active" aria-pressed="true">Scheduled session</button>
+          <button type="button" id="mode-room" class="tab-btn" aria-pressed="false">Ongoing room</button>
+        </div>
+        <label class="field"><span>Study topic</span><input id="study-title" required maxlength="80" list="study-topics" placeholder="e.g. Calculus exam prep"></label>
+        <datalist id="study-topics"></datalist>
+        <fieldset id="study-when" class="field-group stack">
+          <div class="field-grid">
+            <label class="field"><span>Start time</span><input type="datetime-local" id="study-start" required></label>
+            <label class="field"><span>Duration</span><select id="study-duration">
+              <option value="30">30 minutes</option><option value="60" selected>1 hour</option>
+              <option value="90">1 hour 30 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option>
+            </select></label>
+          </div>
+          <small id="study-zone"></small>
+          <label class="field"><span>Meeting place or online platform</span><input id="study-place" maxlength="120" required placeholder="e.g. Library, second floor"></label>
+        </fieldset>
+        <fieldset class="field-group">
+          <legend>Invite 1 to 11 friends</legend>
+          <div id="study-friends"></div>
+        </fieldset>
+        <small>Invitees see the plan. Once they join, they can see other members and earlier messages.</small>
+        <p class="error-text" role="alert" id="study-error"></p>
+        <button type="submit" id="study-send" class="btn btn-primary">Send invitations</button>
+      </form>
+    </dialog>
+    <dialog id="study-chat" class="study-dialog" aria-labelledby="room-title">
+      <button class="modal-close" aria-label="Close" type="button">✕</button>
+      <h2 id="room-title"></h2>
+      <p id="room-info"></p>
+      <details><summary id="room-count"></summary><p id="room-members"></p></details>
+      <div id="room-posts" role="log" aria-label="Room messages"></div>
+      <p id="room-error" role="alert" class="error-text"></p>
+      <form id="room-form">
+        <input id="room-input" aria-label="Group message" placeholder="Message your group…" maxlength="2000" required autocomplete="off">
+        <button class="btn btn-primary btn-small">Send</button>
+      </form>
+    </dialog>
   </section>
 
   <!-- ============ CHAT SCREEN ============ -->
@@ -357,6 +415,10 @@
   <button type="button" id="nav-find">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
     Find
+  </button>
+  <button type="button" id="nav-study">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h3"/></svg>
+    Study<span class="badge hidden study-badge"></span>
   </button>
   <button type="button" id="nav-chats">
     <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#chat-icon"/></svg>
@@ -483,6 +545,7 @@
     <p class="muted-text" style="margin-bottom:10px">This happens straight away and <b>can't be undone</b>.</p>
     <ul class="warn-list">
       <li>Your profile, photo, friends and login are erased.</li>
+      <li>Rooms you host and their messages are deleted. Posts in other rooms remain under “Deleted student”.</li>
       <li>Messages you sent stay for the people you sent them to, shown as <b>"Deleted student"</b>.</li>
       <li>Your Student ID and email become free to sign up with again, as a brand-new account.</li>
     </ul>
@@ -514,6 +577,7 @@
 </div>
 
 <script src="config.js?v=15"></script>
-<script src="app.js?v=20"></script>
+<script src="study.js?v=1"></script>
+<script src="app.js?v=21"></script>
 </body>
 </html>

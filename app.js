@@ -67,8 +67,11 @@
     $("#boot-splash").classList.add("hidden");
     const inChat = id === "screen-chat";
     if (!inChat && pollTimer) stopPolling();
-    $("#mobile-nav").hidden = !inChat && id !== "screen-main";
-    $("#nav-find").setAttribute("aria-current", inChat ? "false" : "page");
+    const inStudy = id === "screen-study";
+    if (!inStudy) study.stop();
+    $("#mobile-nav").hidden = !inChat && !inStudy && id !== "screen-main";
+    $("#nav-study").setAttribute("aria-current", inStudy ? "page" : "false");
+    $("#nav-find").setAttribute("aria-current", inChat || inStudy ? "false" : "page");
     $("#nav-chats").setAttribute("aria-current", inChat ? "page" : "false");
     $$(".screen").forEach((s) => s.classList.remove("active"));
     const target = document.getElementById(id);
@@ -184,6 +187,7 @@
       if (msg && typeof msg === "object" && !Array.isArray(msg)) { extra = msg; msg = msg.message || "Something went wrong."; }
       if (Array.isArray(msg)) msg = msg.map((e) => e.msg.replace(/^Value error, /, "")).join(" ");
       const err = new Error(msg);
+      err.status = res.status;
       err.data = extra;
       throw err;
     }
@@ -207,6 +211,7 @@
   }
 
   function endSession() {
+    study.badge(0);
     token = null;
     localStorage.removeItem("sb_token");
     state.currentUserId = null;
@@ -328,9 +333,9 @@
   $$(".back-btn").forEach((b) =>
     b.addEventListener("click", () => showScreen(b.dataset.target))
   );
-  $$(".tab-btn").forEach((btn) =>
+  $$("#screen-login .tab-btn").forEach((btn) =>
     btn.addEventListener("click", () => {
-      if (btn.dataset.tab === "login") $$(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      if (btn.dataset.tab === "login") $$("#screen-login .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
       else showScreen("screen-signup");
     })
   );
@@ -1067,6 +1072,7 @@
      ========================================================================= */
 
   function applyRequests(r) {
+    if (r.studyInvites != null) study.badge(r.studyInvites);
     state.requestsIn = (r.incoming || []).map(remember);
     state.requestsOut = new Set(r.outgoing || []);
     updateInboxBadge();
@@ -1703,6 +1709,7 @@
   /* =========================================================================
      Init
      ========================================================================= */
+  const study = window.setupStudy({ api, state, showScreen, returnToSearch, refreshInbox, toast, escapeHtml });
   function showRecovery(message) {
     $("#boot-splash").classList.remove("hidden");
     $("#boot-text").textContent = message;
