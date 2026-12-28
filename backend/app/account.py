@@ -21,6 +21,9 @@ def erase_account(db: Session, user: models.User) -> str:
     db.query(models.UnreadMessage).filter(
         models.UnreadMessage.message_id.in_(received)).delete(synchronize_session=False)
 
+    user.study = None
+    db.flush()  # remove subjects before anonymizing the student's primary key
+
     # Chats: the other person keeps them, now pointing at the anonymous placeholder.
     db.query(models.Message).filter(models.Message.sender_id == old).update(
         {"sender_id": new}, synchronize_session=False)

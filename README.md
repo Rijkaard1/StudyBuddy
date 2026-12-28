@@ -1,6 +1,6 @@
 # StudyBuddy
 
-Find the right classmate to study with at Kasem Bundit University, by major, free days, or name.
+Find the right classmate to study with at Kasem Bundit University, by subject, major, free days, or name.
 
 **Live site:** https://rijkaard1.github.io/StudyBuddy/
 **Admin page:** https://rijkaard1.github.io/StudyBuddy/admin.html (admins only)
@@ -17,12 +17,15 @@ The frontend is a static site on GitHub Pages. User accounts are stored by a Fas
 - Sign up with email verification, login, forgot password, and change password
 - Login attempts are limited: 5 wrong passwords lock that person out for 5 minutes (longer if repeated); the login screen shows the attempts left and a countdown
 - Verification codes are emailed (Brevo): random 6 digits, valid for 10 minutes, 5 guesses, one resend every 30 seconds
-- Profile setup: gender, major, free days, class days, photo
+- Profile setup: gender, major, optional subjects, free days, class days, photo
 - **Block** a student (you are hidden from each other; chat history is kept; unblock from your profile) and **report** them (reason, note and the last 10 messages go to the administrator)
 - Delete your account yourself from the profile popup (password required). Everything personal is erased; messages you sent stay for the people you sent them to, shown as "Deleted student"
 - Privacy notice (`privacy.html`) that students must accept at sign-up; the acceptance and its version are recorded
-- Edit your profile any time from the profile popup: name, gender, major, free days, class days, and photo (with live preview and a Remove photo button)
-- Search classmates by name or major, and filter by major and free day
+- Edit your profile any time from the profile popup: name, gender, major, optional subjects, free days, class days, and photo (with live preview and a Remove photo button)
+- Search classmates by name, subject or major. Combine subject, major and free-day filters.
+- Add up to eight subjects (60 characters each) in Edit profile. Subject matching ignores case and extra spaces. Use the same course name or code as your classmates.
+- The match percentage shows how much of your profile a classmate matches. Shared subjects account for 45 points, shared free days for 40, and the same major for 15. Subjects and days earn proportional credit. A category you skip is excluded from the denominator. A major alone does not generate a percentage.
+- Existing accounts start with no subjects. Startup creates the separate `study_subjects` table. Older clients can edit profiles without clearing subjects.
 - Send and accept friend requests before chatting. Chat supports text, emoji, stickers, and voice messages (up to about 30 seconds)
 - Friends and messages are saved in the database, so chats are still there after a reload or on another device
 - Chat refreshes every 3 seconds. The search screen checks for updates every 8 seconds while visible.

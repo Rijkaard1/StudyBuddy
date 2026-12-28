@@ -1,6 +1,7 @@
 import datetime as dt
 
-from sqlalchemy import BigInteger, Boolean, Column, DateTime, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy.orm import relationship
 
 from .database import Base
 
@@ -31,6 +32,16 @@ class User(Base):
     suspended_until = Column(DateTime, nullable=True)
     last_active_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=utcnow, nullable=False)
+
+    # Store optional subjects separately so create_all also upgrades existing databases.
+    study = relationship("StudySubjects", uselist=False, lazy="joined", cascade="all, delete-orphan")
+
+
+class StudySubjects(Base):
+    __tablename__ = "study_subjects"
+
+    user_id = Column(String(32), ForeignKey("users.id"), primary_key=True)
+    subjects = Column(JSON, nullable=False)
 
 
 class Friendship(Base):

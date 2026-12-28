@@ -45,6 +45,20 @@ base = {"gender": "Female", "major": "Computer Science", "freeDays": ["Mon", "Tu
 st, r = call("PUT", "/users/me/profile", base, t)
 check(st == 200 and r["name"] == "Fah Warisara", "saving without a name keeps the current name (setup mode)")
 
+check(r["subjects"] == [], "existing students start with no subjects")
+subjects = ["  Data   Science ", "data science", "LAW101", "ภาษาไทย"]
+expected = ["Data Science", "LAW101", "ภาษาไทย"]
+st, r = call("PUT", "/users/me/profile", {**base, "subjects": subjects}, t)
+check(st == 200 and r["subjects"] == expected, "normalize and deduplicate subject names")
+check(call("PUT", "/users/me/profile", base, t)[1]["subjects"] == expected, "legacy edit preserves subjects")
+check(any(u["id"] == me and u["subjects"] == expected for u in call("GET", "/users", token=t2)[1]),
+      "directory exposes subjects to classmates")
+for invalid in [[" "], ["a,b"], ["a" * 61], list("123456789")]:
+    check(call("PUT", "/users/me/profile", {**base, "subjects": invalid}, t)[0] == 422, "invalid subject list rejected")
+check(call("GET", "/users/me", token=t)[1]["subjects"] == expected, "invalid edits preserve saved subjects")
+check(call("PUT", "/users/me/profile", {**base, "subjects": ["CS101"]}, t)[1]["subjects"] == ["CS101"], "replace subjects")
+check(call("PUT", "/users/me/profile", {**base, "subjects": []}, t)[1]["subjects"] == [], "clear subjects")
+
 # --- name ---
 st, r = call("PUT", "/users/me/profile", {**base, "name": "  Fah   W.  Edited "}, t)
 check(st == 200 and r["name"] == "Fah W. Edited", "name changes, extra spaces tidied")

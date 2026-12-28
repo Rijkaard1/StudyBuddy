@@ -16,7 +16,7 @@
   .boot-logo { width: 72px; height: auto; }
   .boot-text { margin: 0; color: var(--ink-soft, #6B6B85); font: 500 14px Inter, system-ui, sans-serif; text-align: center; padding: 0 24px; }
 </style>
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 
@@ -44,7 +44,7 @@
         <button type="button" class="icon-btn theme-toggle" aria-label="Change theme"></button>
         <div class="brand-mark" id="brand-mark"><img src="logo/logo-icon-white.svg" alt="StudyBuddy"></div>
         <h1 class="brand-title">Welcome to StudyBuddy</h1>
-        <p class="brand-sub">Meet classmates at Kasem Bundit University who share your major or free days.</p>
+        <p class="brand-sub">Meet classmates at Kasem Bundit University who share your subjects, major or free days.</p>
       </div>
 
       <div class="auth-card">
@@ -183,6 +183,13 @@
             </label>
           </div>
 
+          <label class="field">
+            <span>Study subjects (optional)</span>
+            <input id="setup-subjects" type="text" placeholder="e.g. CS101, Calculus, English" aria-describedby="subjects-help" autocomplete="off">
+            <small id="subjects-help">Separate up to 8 subjects with commas. Use the same course code or name as your classmates. Other students can see these subjects.</small>
+          </label>
+          <div id="subject-suggestions" class="subject-suggestions hidden" aria-label="Suggested subjects" role="group"></div>
+
           <fieldset class="field-group">
             <legend>Days you're free to study</legend>
             <div class="day-picker" id="free-days"></div>
@@ -256,13 +263,17 @@
 
     <div class="search-hero">
       <h2>Find your study partner</h2>
-      <p class="muted-text">Find classmates who share your free days and major.</p>
-      <label class="search-label" for="search-input">Search by name or major</label>
+      <p class="muted-text">Compare subjects, free days and majors to find a classmate.</p>
+      <label class="search-label" for="search-input">Search by name, subject or major</label>
       <div class="search-bar">
-        <input id="search-input" type="search" placeholder="e.g. Computer Science" aria-controls="results-grid">
+        <input id="search-input" type="search" placeholder="e.g. Calculus" aria-controls="results-grid">
         <button id="search-btn" class="btn btn-primary">Search</button>
       </div>
       <div class="filters">
+        <label class="filter-field" for="filter-subject">Subject
+        <select id="filter-subject">
+          <option value="">All subjects</option>
+        </select></label>
         <label class="filter-field" for="filter-major">Major
         <select id="filter-major">
           <option value="">All majors</option>
@@ -273,7 +284,12 @@
         </select></label>
         <button id="reset-filters" type="button" class="btn btn-outline btn-small">Reset filters</button>
       </div>
-      <p class="match-help">Classmates with more shared free days appear first. Your major breaks ties.</p>
+      <details class="match-help">
+        <summary>How are matches ranked?</summary>
+        <p>We count the share of your subjects in common (45%), the share of your free days in common (40%) and whether your majors match (15%). We skip categories you leave blank and scale the rest to 100%. Add a subject or a free day to see scores. A classmate’s missing details earn no points in that category.</p>
+        <p>Subject names and course codes must match, ignoring capitalization and extra spaces. A shared day still needs a time agreed in chat.</p>
+      </details>
+      <button id="add-subjects" class="link-btn hidden" type="button">Add subjects to improve your matches</button>
       <p id="results-count" class="results-count" role="status" aria-live="polite" aria-atomic="true"></p>
     </div>
 
@@ -363,6 +379,7 @@
     </div>
     <dl class="profile-details">
       <div><dt>Major</dt><dd id="modal-major"></dd></div>
+      <div><dt>Subjects</dt><dd id="modal-subjects"></dd></div>
       <div><dt>Gender</dt><dd id="modal-gender"></dd></div>
       <div><dt>Free days</dt><dd id="modal-free"></dd></div>
       <div><dt>Class days</dt><dd id="modal-class"></dd></div>
@@ -497,6 +514,6 @@
 </div>
 
 <script src="config.js?v=15"></script>
-<script src="app.js?v=19"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>

@@ -213,6 +213,12 @@
     state.activeChatFriendId = null;
     state.users = {};            // forget everyone seen by the previous login
     state.directory = new Set();
+    $("#setup-subjects").value = "";
+    $("#subject-suggestions").replaceChildren();
+    $("#filter-subject").replaceChildren();
+    $("#search-input").value = "";
+    $("#filter-major").value = "";
+    $("#filter-freetime").value = "";
     state.friends = [];
     state.friendIds = new Set();
     state.requestsIn = [];
@@ -469,11 +475,50 @@
     }
   }
 
+  const normalize = (text) => (text || "").trim().replace(/\s+/g, " ").toLowerCase();
+
+  function parseSubjects(text) {
+    const subjects = new Map();
+    for (const item of text.split(",")) {
+      const name = item.trim().replace(/\s+/g, " ");
+      if (name && !subjects.has(normalize(name))) subjects.set(normalize(name), name);
+    }
+    return [...subjects.values()];
+  }
+
+  // Suggest subjects from the visible directory so classmates can use the same spelling.
+  function suggestSubjects() {
+    const box = $("#subject-suggestions");
+    const field = $("#setup-subjects");
+    const selected = parseSubjects(field.value).map(normalize);
+    box.replaceChildren();
+    for (const option of $("#filter-subject").options) {
+      if (selected.length >= 8 || box.childElementCount >= 6) break;
+      if (!option.value || selected.includes(option.value)) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "+ " + option.textContent;
+      button.addEventListener("click", () => {
+        field.value = [...parseSubjects(field.value), option.textContent].join(", ");
+        suggestSubjects();
+        field.focus();
+      });
+      box.appendChild(button);
+    }
+    box.classList.toggle("hidden", !box.childElementCount);
+  }
+  $("#setup-subjects").addEventListener("input", suggestSubjects);
+  $("#add-subjects").addEventListener("click", () => {
+    openProfileEdit();
+    $("#setup-subjects").focus();
+  });
+
   function openProfileSetup() {
     profileMode = "setup";
     removePhoto = false;
     uploadedAvatarDataUrl = "";
     $("#profile-setup-form").reset();
+    suggestSubjects();
     freeDaysCtl.reset();
     classDaysCtl.reset();
     setPhotoPreview("");
@@ -495,6 +540,8 @@
     $("#setup-name").value = me.name;
     $("#setup-gender").value = me.gender || "";
     $("#setup-major").value = me.major || "";
+    $("#setup-subjects").value = (me.subjects || []).join(", ");
+    suggestSubjects();
     freeDaysCtl.set(me.freeDays);
     classDaysCtl.set(me.classDays);
     setPhotoPreview(me.hasPhoto ? me.avatar : "");
@@ -548,9 +595,15 @@
       toast("Please choose a gender and enter your major.", "warn");
       return;
     }
+    const subjects = parseSubjects($("#setup-subjects").value);
+    if (subjects.length > 8 || subjects.some((subject) => [...subject].length > 60)) {
+      toast("Enter up to 8 subjects, each at most 60 characters.", "warn");
+      $("#setup-subjects").focus();
+      return;
+    }
     const editing = profileMode === "edit";
     const body = {
-      gender, major,
+      gender, major, subjects,
       freeDays: freeDaysCtl.values(),
       classDays: classDaysCtl.values(),
       avatar: uploadedAvatarDataUrl,
@@ -563,12 +616,17 @@
     setBusy(btn, true);
     try {
       const saved = await api("/users/me/profile", { method: "PUT", body });
+      if (subjects.length && !saved.subjects) {
+        toast("Your other details were saved. Subject matching is still updating. Please try again shortly.", "warn");
+        return;
+      }
       uploadedAvatarDataUrl = "";
       removePhoto = false;
       remember(saved);
       if (editing) {
         $("#topbar-avatar").src = saved.avatar || AVATAR_FALLBACK;
         $("#topbar-name").textContent = saved.name.split(" ")[0];
+        runSearch();
         toast("Profile updated.", "success");
         showScreen("screen-main");
         return;
@@ -682,6 +740,7 @@
     $("#modal-name").textContent = user.name;
     $("#modal-id").textContent = `Student ID: ${user.id}`;
     $("#modal-major").textContent = user.major || "—";
+    $("#modal-subjects").textContent = (user.subjects || []).join(", ") || "None listed";
     $("#modal-gender").textContent = user.gender || "—";
     $("#modal-free").textContent = user.freeDays.length ? user.freeDays.join(", ") : "—";
     $("#modal-class").textContent = user.classDays.length ? user.classDays.join(", ") : "—";
@@ -839,6 +898,17 @@
   }
 
   function populateFilterOptions() {
+    const subjectSel = $("#filter-subject");
+    const selected = subjectSel.value;
+    const subjects = new Map();
+    for (const user of getAllOtherUsers()) {
+      for (const subject of user.subjects || []) subjects.set(normalize(subject), subject);
+    }
+    subjectSel.replaceChildren(new Option("All subjects", ""));
+    for (const [key, name] of [...subjects].sort(([a], [b]) => a.localeCompare(b))) {
+      subjectSel.add(new Option(name, key));
+    }
+    subjectSel.value = subjects.has(selected) ? selected : "";
     const majorSel = $("#filter-major");
     const freeSel = $("#filter-freetime");
     const selectedMajor = majorSel.value;
@@ -862,12 +932,15 @@
   }
 
   function runSearch() {
-    const q = $("#search-input").value.trim().toLowerCase();
+    const q = normalize($("#search-input").value);
+    const subject = $("#filter-subject").value;
     const major = $("#filter-major").value;
     const freeDay = $("#filter-freetime").value;
 
     const results = getAllOtherUsers().filter((u) => {
-      if (q && !(u.name.toLowerCase().includes(q) || u.major.toLowerCase().includes(q))) return false;
+      const subjects = (u.subjects || []).map(normalize);
+      if (subject && !subjects.includes(subject)) return false;
+      if (q && ![normalize(u.name), normalize(u.major), ...subjects].some((value) => value.includes(q))) return false;
       if (major && u.major !== major) return false;
       if (freeDay && !u.freeDays.includes(freeDay)) return false;
       return true;
@@ -877,10 +950,12 @@
 
   $("#search-btn").addEventListener("click", runSearch);
   $("#search-input").addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
+  $("#filter-subject").addEventListener("change", runSearch);
   $("#filter-major").addEventListener("change", runSearch);
   $("#filter-freetime").addEventListener("change", runSearch);
   $("#search-input").addEventListener("input", runSearch);
   $("#reset-filters").addEventListener("click", () => {
+    $("#filter-subject").value = "";
     $("#search-input").value = "";
     $("#filter-major").value = "";
     $("#filter-freetime").value = "";
@@ -888,16 +963,25 @@
     $("#search-input").focus();
   });
 
-  function studyMatch(user) {
-    const me = state.users[state.currentUserId] || {};
-    const normalize = (value) => (value || "").trim().toLowerCase();
-    const sameMajor = !!normalize(me.major) && normalize(me.major) === normalize(user.major);
-    const sharedDays = DAYS.filter((day) => (me.freeDays || []).includes(day) && (user.freeDays || []).includes(day));
-    return { sameMajor, sharedDays };
-  }
-
   function rankStudyMatches(list) {
-    return list.map((user) => ({ user, ...studyMatch(user) })).sort((a, b) =>
+    const me = state.users[state.currentUserId] || {};
+    const mySubjects = new Set((me.subjects || []).map(normalize));
+    const myDays = DAYS.filter((day) => (me.freeDays || []).includes(day));
+    const major = normalize(me.major);
+    const possible = (mySubjects.size ? 45 : 0) + (myDays.length ? 40 : 0) + (major ? 15 : 0);
+
+    return list.map((user) => {
+      const sameMajor = !!major && major === normalize(user.major);
+      const sharedDays = myDays.filter((day) => (user.freeDays || []).includes(day));
+      const sharedSubjects = (user.subjects || []).filter((s) => mySubjects.has(normalize(s)));
+      const points = 45 * sharedSubjects.length / (mySubjects.size || 1)
+        + 40 * sharedDays.length / (myDays.length || 1) + (sameMajor ? 15 : 0);
+      // A major alone is too little information for a meaningful percentage.
+      const score = (mySubjects.size || myDays.length) ? Math.round(100 * points / possible) : null;
+      return { user, sameMajor, sharedDays, sharedSubjects, score };
+    }).sort((a, b) =>
+      (b.score ?? 0) - (a.score ?? 0) ||
+      b.sharedSubjects.length - a.sharedSubjects.length ||
       b.sharedDays.length - a.sharedDays.length ||
       Number(b.sameMajor) - Number(a.sameMajor) ||
       a.user.name.localeCompare(b.user.name) || String(a.user.id).localeCompare(String(b.user.id))
@@ -909,13 +993,14 @@
     grid.innerHTML = "";
     const total = getAllOtherUsers().length;
     $("#results-count").textContent = `${list.length} of ${total} ${total === 1 ? "classmate" : "classmates"} shown`;
-    $("#reset-filters").disabled = !($("#search-input").value || $("#filter-major").value || $("#filter-freetime").value);
+    $("#add-subjects").classList.toggle("hidden", !!state.users[state.currentUserId]?.subjects?.length);
+    $("#reset-filters").disabled = !($("#search-input").value || $("#filter-subject").value || $("#filter-major").value || $("#filter-freetime").value);
     if (!list.length) {
-      grid.innerHTML = `<div class="empty-state">No classmates found. Try another name, major, or day, or reset your filters.</div>`;
+      grid.innerHTML = `<div class="empty-state">No classmates found. Try another name, subject, major or day, or reset your filters.</div>`;
       return;
     }
     const myFriends = state.friendIds;
-    rankStudyMatches(list).forEach(({ user: u, sameMajor, sharedDays }) => {
+    rankStudyMatches(list).forEach(({ user: u, sameMajor, sharedDays, sharedSubjects, score }) => {
       const card = document.createElement("div");
       card.className = "result-card";
       const isFriend = myFriends.has(u.id);
@@ -924,17 +1009,23 @@
       const label = isFriend ? "Message" : askedMe ? "Accept request" : asked ? "Requested · cancel" : "Add friend";
       const cls = isFriend ? "btn-outline added" : asked ? "btn-outline requested" : "btn-primary";
       card.innerHTML = `
-        <img src="${u.avatar || AVATAR_FALLBACK}" alt="">
+        <img src="${escapeHtml(u.avatar || AVATAR_FALLBACK)}" alt="">
         <h4>${escapeHtml(u.name)}</h4>
         <div class="rc-major">${escapeHtml(u.major || "Undeclared")}</div>
+        ${score === null ? "" : `<div class="match-score">${score}% match
+          <progress max="100" value="${score}" aria-label="Study match"></progress></div>`}
         <div class="match-reasons">
+          ${sharedSubjects.length ? `<span class="match-badge">${sharedSubjects.length} shared subject${sharedSubjects.length === 1 ? "" : "s"}</span>` : ""}
           ${sameMajor ? '<span class="match-badge">Same major</span>' : ""}
           ${sharedDays.length ? `<span class="match-badge">${sharedDays.length} free ${sharedDays.length === 1 ? "day" : "days"} in common</span><span class="shared-days">${sharedDays.join(", ")}</span>` : '<span class="shared-days">No shared free days listed</span>'}
         </div>
         <div class="rc-tags">
-          ${u.freeDays.slice(0, 3).map((d) => `<span class="tag">Free ${d}</span>`).join("")}
+          ${sharedSubjects.map((s) => `<span class="tag shared">✓ ${escapeHtml(s)}</span>`).join("")}
+          ${(u.subjects || []).filter((s) => !sharedSubjects.includes(s)).map((s) => `<span class="tag">${escapeHtml(s)}</span>`).join("")}
+          ${!u.subjects?.length ? '<span class="shared-days">No subjects listed</span>' : ""}
+          ${u.freeDays.length > sharedDays.length ? `<span class="shared-days">${sharedDays.length ? "Also free" : "Free"} ${escapeHtml(u.freeDays.filter((d) => !sharedDays.includes(d)).join(", "))}</span>` : ""}
         </div>
-        <button class="btn ${cls} btn-small add-friend-btn" data-id="${u.id}">${label}</button>
+        <button class="btn ${cls} btn-small add-friend-btn" data-id="${escapeHtml(u.id)}">${label}</button>
       `;
       grid.appendChild(card);
     });

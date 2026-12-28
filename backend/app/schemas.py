@@ -84,6 +84,7 @@ class ChangePasswordIn(BaseModel):
 class ProfileIn(BaseModel):
     gender: str
     major: str
+    subjects: Optional[List[str]] = None  # older clients omit this field
     freeDays: List[str] = []
     classDays: List[str] = []
     avatar: str = ""
@@ -101,6 +102,21 @@ class ProfileIn(BaseModel):
         if len(v) > 120:
             raise ValueError("Name is too long (max 120 characters).")
         return v
+
+    @field_validator("subjects")
+    @classmethod
+    def subjects_ok(cls, values):
+        if values is None:
+            return None
+        unique = {}
+        for value in values:
+            subject = " ".join(value.split())
+            if not subject or len(subject) > 60 or "," in subject or "\x00" in subject:
+                raise ValueError("Each subject needs 1 to 60 characters without commas.")
+            unique.setdefault(subject.lower(), subject)
+        if len(unique) > 8:
+            raise ValueError("Choose up to 8 subjects.")
+        return list(unique.values())
 
     @field_validator("major")
     @classmethod

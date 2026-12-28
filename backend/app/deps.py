@@ -16,6 +16,7 @@ def user_out(u: models.User) -> dict:
     split = lambda s: [d for d in (s or "").split(",") if d]
     return {
         "id": u.id, "name": u.name, "email": u.email,
+        "subjects": u.study.subjects if u.study else [],
         "major": u.major, "gender": u.gender,
         "freeDays": split(u.free_days), "classDays": split(u.class_days),
         "avatar": u.avatar, "verified": u.is_verified, "role": u.role,

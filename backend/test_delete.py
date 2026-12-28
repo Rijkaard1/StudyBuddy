@@ -56,10 +56,10 @@ check(call("POST", "/auth/signup", {**ME, "acceptedPrivacy": False})[0] == 422, 
 st, r = call("POST", "/auth/signup", {**ME, "acceptedPrivacy": True})
 check(st == 200, "sign-up works once accepted")
 rec = sql("SELECT version, accepted_at FROM consents WHERE user_id=?", ME["id"])
-check(len(rec) == 1 and rec[0][0] == "2026-12.2" and rec[0][1], "the acceptance (version + time) is recorded")
+check(len(rec) == 1 and rec[0][0] == "2026-12.3" and rec[0][1], "the acceptance (version + time) is recorded")
 st, r = call("POST", "/auth/verify", {"id": ME["id"], "code": "555555"})
 check(st == 200, "verify"); tok = r["access_token"]
-call("PUT", "/users/me/profile", {"gender": "Male", "major": "Law", "freeDays": ["Mon"], "classDays": ["Tue"], "avatar": "data:image/png;base64,iVBORw0KGgo="}, tok)
+call("PUT", "/users/me/profile", {"gender": "Male", "major": "Law", "subjects": ["Contracts"], "freeDays": ["Mon"], "classDays": ["Tue"], "avatar": "data:image/png;base64,iVBORw0KGgo="}, tok)
 
 # ---- chat history with a friend ----
 ft = call("POST", "/auth/login", {"id": FRIEND, "password": "demo123"})[1]["access_token"]
@@ -91,6 +91,7 @@ check(len(ph) == 1 and ph[0][1] == "Deleted student" and ph[0][3:8] == ("", "", 
 gone = "Delete Me delete.me Law 6588880001"
 dump = json.dumps(sql("SELECT * FROM users")) + json.dumps(sql("SELECT * FROM friendships")) + json.dumps(sql("SELECT * FROM messages"))
 check("6588880001" not in dump and "delete.me@kbu.ac.th" not in dump and "Delete Me" not in dump, "name, email and Student ID appear nowhere in users, friendships or messages")
+check(sql("SELECT COUNT(*) FROM study_subjects")[0][0] == 0, "subjects erased")
 check(sql("SELECT COUNT(*) FROM consents WHERE user_id=?", ME["id"])[0][0] == 0, "consent record removed")
 check(sql("SELECT COUNT(*) FROM verification_codes WHERE user_id=?", ME["id"])[0][0] == 0, "verification codes removed")
 

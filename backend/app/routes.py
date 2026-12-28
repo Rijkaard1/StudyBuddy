@@ -17,7 +17,7 @@ def _token_response(user: models.User, db: Session):
 
 # ------------------------------- Auth -------------------------------
 
-PRIVACY_VERSION = "2026-12.2"      # bump when privacy.html changes in a way people should re-accept
+PRIVACY_VERSION = "2026-12.3"      # bump when privacy.html changes in a way people should re-accept
 
 
 @router.post("/auth/signup")
@@ -162,6 +162,13 @@ def update_profile(
 ):
     user.gender = p.gender.strip()
     user.major = p.major.strip()
+    if p.subjects is not None:
+        if not p.subjects:
+            user.study = None
+        elif user.study:
+            user.study.subjects = p.subjects
+        else:
+            user.study = models.StudySubjects(subjects=p.subjects)
     user.free_days = ",".join(d.strip() for d in p.freeDays if d.strip())
     user.class_days = ",".join(d.strip() for d in p.classDays if d.strip())
     if p.name:
